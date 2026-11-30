@@ -116,7 +116,7 @@ Layout:
 
 Visual identity (decision):
 - The application look is aligned with snowcamp.io: Luciole font (`frontend/public/fonts`, CC-BY 4.0), palette exposed as `--sc-*` CSS variables in `frontend/src/styles.scss`, and PrimeNG `SnowcampPreset` (Aura with a `#544a78` primary palette) in `frontend/src/app/theme/snowcamp.preset.ts`.
-- The top bar (main menu) uses the snowcamp.io purple (`--sc-main2`) with white text and orange hover; the conference title and organizer cog have independent hover states. The Conf House logo sits on a white chip because its roof is black. The logo (hidden in single-conference mode) sits on the left of the top bar and links to `/`, like the "Conf House" title.
+- The top bar (main menu) uses the snowcamp.io purple (`--sc-main2`) with white text and orange hover; the conference title and organizer cog have independent hover states. The Conf House logo sits on a white chip because its roof is black. The logo (hidden in single-conference mode) sits on the left of the top bar and links to `/`, like the "Conf House" title. On mobile, the conference title is constrained to the available header width, aligned to the left and displayed with a reduced font size so it does not overlap the right-side controls.
 - Branding is hardcoded (not configurable per platform or conference) to keep it simple; swapping it means changing these variables, the preset and the background image.
 
 Access:
@@ -167,6 +167,7 @@ Purpose:
 
 Layout:
 - Description in a dark purple block, then a responsive grid of white tiles (icon, uppercase label, value) for dates, location, website and CFP (dates and link). Tiles are shown only when the data exists. Links display without protocol prefix and trailing slash (`snowcamp.io`).
+- On screens narrower than 500 px, the activity list displays one activity per row, with its icon on the left and its label on the right. The conference information tiles also display one per row, with their icon on the left and their content on the right.
 
 Access:
 - Public.
@@ -189,6 +190,7 @@ Navigation:
 Purpose:
 - Organizer management dashboard.
 - Central hub for configuration and operations.
+- Below 500 px, the action bar items are displayed one below another and span the available width.
 
 Access:
 - Authenticated + organizer + valid conference context.

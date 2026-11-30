@@ -106,21 +106,24 @@
       </div>
     </div>
   </div>
-  <div class="action-bar" *ngIf="conferenceId() as id">
-    <a class="action-bar-item" href="" (click)="downloadExcel($event)">
-      <i class="pi pi-file-excel"></i>
-      <span>{{ 'CONFERENCE.MANAGE.ACTIONS.EXPORT_EXCEL' | translate }}</span>
-    </a>
-    <a class="action-bar-item" (click)="openDuplicateDialog()" style="background-color: #e8f5e9; border-color: #c8e6c9;">
-      <i class="pi pi-clone"></i>
-      <span>{{ 'CONFERENCE.MANAGE.DUPLICATE.BUTTON' | translate }}</span>
-    </a>
-    <a class="action-bar-item" (click)="confirmDeleteConference()" style="background-color: #ffebee; border-color: #ffcdd2;">
-      <i class="pi pi-trash"></i>
-      <span>{{ 'CONFERENCE.MANAGE.DELETE_BUTTON' | translate }}</span>
-    </a>
-  </div>
+  @if (conferenceId(); as id) {
+    <app-conference-manage-dashboard [conferenceId]="id" [conference]="conference()"></app-conference-manage-dashboard>
 
+    <div class="action-bar">
+      <a class="action-bar-item" href="" (click)="downloadExcel($event)">
+        <i class="pi pi-file-excel"></i>
+        <span>{{ 'CONFERENCE.MANAGE.ACTIONS.EXPORT_EXCEL' | translate }}</span>
+      </a>
+      <a class="action-bar-item" (click)="openDuplicateDialog()" style="background-color: #e8f5e9; border-color: #c8e6c9;">
+        <i class="pi pi-clone"></i>
+        <span>{{ 'CONFERENCE.MANAGE.DUPLICATE.BUTTON' | translate }}</span>
+      </a>
+      <a class="action-bar-item" (click)="confirmDeleteConference()" style="background-color: #ffebee; border-color: #ffcdd2;">
+        <i class="pi pi-trash"></i>
+        <span>{{ 'CONFERENCE.MANAGE.DELETE_BUTTON' | translate }}</span>
+      </a>
+    </div>
+  }
   @if (deleteError() && conferenceId()) {
   <div class="danger-zone">
       <p class="delete-error">{{ deleteError() }}</p>
@@ -247,8 +250,6 @@
       </div>
     </form>
   </p-dialog>
-  @if (conferenceId(); as id) {
-    <app-conference-manage-dashboard [conferenceId]="id" [conference]="conference()"></app-conference-manage-dashboard>
-  }
+
 
 </section>

@@ -1,33 +1,33 @@
 <header class="main-menu">
   <div class="menu-left">
+  </div>
+  <div class="app-title">
     @if (!isSingleConferenceMode()) {
       <a routerLink="/" class="home-link">
         <img ngOptimizedImage src="assets/logo.png" height="50" alt="Logo" class="logo" />
       </a>
     }
-    <div class="app-title">
-      @if (conferenceLogo() && conferenceId() && conferenceTitle()) {
-        <img
-          routerLink="/conference/{{ conferenceId() }}"
-          ngOptimizedImage
-          [src]="conferenceLogo()"
-          width="30"
-          height="30"
-          alt="Conference logo"
-          class="managed-conference-logo"
-        />
-        <a routerLink="/conference/{{ conferenceId() }}" class="app-title-link">{{ conferenceTitle() }}</a>
-        @if(isConferenceOrganizer()) {
-        <a
-          class="pi pi-cog organizer-link"
-          style="font-size: 2rem"
-          routerLink="/conference/{{ conferenceId() }}/manage">
-        </a>
-        }
-      } @else {
-        <a routerLink="/" class="app-title-link">Conf House</a>
+    @if (conferenceLogo() && conferenceId() && conferenceTitle()) {
+      <img
+        routerLink="/conference/{{ conferenceId() }}"
+        ngOptimizedImage
+        [src]="conferenceLogo()"
+        width="30"
+        height="30"
+        alt="Conference logo"
+        class="managed-conference-logo"
+      />
+      <a routerLink="/conference/{{ conferenceId() }}" class="app-title-link">{{ conferenceTitle() }}</a>
+      @if(isConferenceOrganizer()) {
+      <a
+        class="pi pi-cog organizer-link"
+        style="font-size: 2rem"
+        routerLink="/conference/{{ conferenceId() }}/manage">
+      </a>
       }
-    </div>
+    } @else {
+      <a routerLink="/" class="app-title-link">Conf House</a>
+    }
   </div>
   <div class="menu-right">
     @if (person()) {
@@ -43,7 +43,7 @@
           </a>
         </ng-template>
       </p-menu>
-      <button pButton type="button" class="avatar-btn" [label]="''" pTooltip="{{ 'MENU.PROFILE' | translate }}" (click)="avatarMenu.toggle($event)">
+      <button pButton type="button" class="avatar-btn" [label]="''" (click)="avatarMenu.toggle($event)">
         <p-avatar icon="pi pi-user" shape="circle"></p-avatar>
       </button>
     } @else {

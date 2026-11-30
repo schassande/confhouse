@@ -124,7 +124,7 @@
       </div>
     </section>
 
-    @if (currentPerson() && canApplyAsSponsor()) {
+    @if (currentPerson() && canApplyAsSponsor() && !canManageConference()) {
       <div class="sponsor-cta">
         <p-button
           [label]="'CONFERENCE.VIEW.BECOME_SPONSOR' | translate"
@@ -140,7 +140,7 @@
       </div>
     }
     @if (currentPerson() && (visibleActivities().length > 0 || canManageConference() || speakerFeedbackSessions().length > 0 || isConferenceSponsor())) {
-      <div class="action-list-name">{{ 'CONFERENCE.VIEW.MY_ACTIVITIES' | translate }}: 
+      <div class="action-list-name">{{ 'CONFERENCE.VIEW.MY_ROLES' | translate }}: 
         @if(canManageConference()) {<span>&nbsp;Conference Manager</span>}
         @if(isConferenceSponsor()) {<span>&nbsp;Sponsor</span>}
         @if(speakerFeedbackSessions().length > 0) {<span>&nbsp;Speaker</span>}
@@ -150,17 +150,20 @@
           {{ 'CONFERENCE.VIEW.NON_RESPONDED_COUNT' | translate: { count: nonRespondedActivityCount() } }}
         </div>
       }
+      <div class="action-list-name">{{ 'CONFERENCE.VIEW.MY_ACTIVITIES' | translate }}: </div>
       <div class="action-list">
         @for (activity of visibleActivities(); track activity.id) {
           <div class="action" [routerLink]="['/conference', conf.id, 'activities', activity.id, 'participation']">
-            @if (activityResponseState(activity.id) === 'YES') {
-              <i class="action-check action-check-yes fa-solid fa-circle-check"></i>
-            } @else if (activityResponseState(activity.id) === 'NO') {
-              <i class="action-check action-check-no fa-solid fa-circle-xmark"></i>
-            } @else {
-              <i class="action-check action-check-unknown fa-solid fa-circle-question"></i>
-            }
-            <i class="action-icon {{ activity.icon }}"></i>
+            <div class="action-iconblock">
+              @if (activityResponseState(activity.id) === 'YES') {
+                <i class="action-check action-check-yes fa-solid fa-circle-check"></i>
+              } @else if (activityResponseState(activity.id) === 'NO') {
+                <i class="action-check action-check-no fa-solid fa-circle-xmark"></i>
+              } @else {
+                <i class="action-check action-check-unknown fa-solid fa-circle-question"></i>
+              }
+              <i class="action-icon {{ activity.icon }}"></i>
+            </div>
             <div class="action-name">{{ activity.name }}</div>
           </div>
         }
@@ -168,6 +171,12 @@
           <div class="action" [routerLink]="['/conference', conf.id, 'sponsor-application']">
             <i class="action-icon fa-solid fa-bullhorn"></i>
             <div class="action-name">{{ 'CONFERENCE.VIEW.BECOME_SPONSOR' | translate }}</div>
+          </div>
+        }
+        @if (canManageConference()) {
+          <div class="action" [routerLink]="['/conference', conf.id, 'manage']">
+            <div class="action-icon pi pi-cog"></div>
+            <div class="action-name">{{ 'CONFERENCE.VIEW.MANAGE' | translate }}</div>
           </div>
         }
       </div>
@@ -258,15 +267,6 @@
               </div>
             </div>
           }
-        </div>
-      }
-      @if (canManageConference()) {
-        <div class="action-list-name">{{ 'CONFERENCE.VIEW.ORGANIZER' | translate }}:</div>
-        <div class="action-list">
-          <div class="action" [routerLink]="['/conference', conf.id, 'manage']">
-            <div class="action-icon pi pi-cog"></div>
-            <div class="action-name">{{ 'CONFERENCE.VIEW.MANAGE' | translate }}</div>
-          </div>
         </div>
       }
     }

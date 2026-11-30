@@ -182,3 +182,16 @@
     transition: all 0.15s ease;
   } 
 }
+
+@media (max-width: 499px) {
+  .action-bar {
+    flex-direction: column;
+    align-items: stretch;
+
+    .action-bar-item {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: center;
+    }
+  }
+}

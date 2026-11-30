@@ -278,3 +278,57 @@ a.info-value:hover,
 .info-link:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 499px) {
+  .conference-view-container {
+    .info-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .info-tile {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 0.75rem;
+      align-items: center;
+
+      > .info-icon {
+        grid-column: 1;
+        grid-row: 1 / -1;
+      }
+
+      > :not(.info-icon) {
+        grid-column: 2;
+      }
+    }
+
+    .action-list {
+      flex-direction: column;
+      width: 100%;
+    }
+
+    .action {
+      width: 100%;
+      min-height: 72px;
+      box-sizing: border-box;
+      flex-direction: row;
+      align-items: center;
+      padding-left: 50px;
+
+      .action-icon {
+        flex: 0 0 auto;
+        font-size: 2.5rem;
+      }
+
+      .pi-building.action-icon {
+        font-size: 2.25rem;
+        margin-top: 0;
+      }
+
+      .action-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
+      }
+    }
+  }
+}
