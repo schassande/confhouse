@@ -116,7 +116,7 @@ Layout:
 
 Visual identity (decision):
 - The application look is aligned with snowcamp.io: Luciole font (`frontend/public/fonts`, CC-BY 4.0), palette exposed as `--sc-*` CSS variables in `frontend/src/styles.scss`, and PrimeNG `SnowcampPreset` (Aura with a `#544a78` primary palette) in `frontend/src/app/theme/snowcamp.preset.ts`.
-- The top bar (main menu) uses the snowcamp.io purple (`--sc-main2`) with white text and orange hover; the Conf House logo sits on a white chip because its roof is black. The logo (hidden in single-conference mode) sits on the left of the top bar and links to `/`, like the "Conf House" title.
+- The top bar (main menu) uses the snowcamp.io purple (`--sc-main2`) with white text and orange hover; the conference title and organizer cog have independent hover states. The Conf House logo sits on a white chip because its roof is black. The logo (hidden in single-conference mode) sits on the left of the top bar and links to `/`, like the "Conf House" title.
 - Branding is hardcoded (not configurable per platform or conference) to keep it simple; swapping it means changing these variables, the preset and the background image.
 
 Access:
