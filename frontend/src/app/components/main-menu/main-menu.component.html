@@ -16,12 +16,16 @@
           alt="Conference logo"
           class="managed-conference-logo"
         />
-        <a routerLink="/conference/{{ conferenceId() }}" >{{ conferenceTitle() }}</a>
+        <a routerLink="/conference/{{ conferenceId() }}" class="app-title-link">{{ conferenceTitle() }}</a>
         @if(isConferenceOrganizer()) {
-        <span class="pi pi-cog"  style="font-size: 2rem" routerLink="/conference/{{ conferenceId() }}/manage"></span>
+        <a
+          class="pi pi-cog organizer-link"
+          style="font-size: 2rem"
+          routerLink="/conference/{{ conferenceId() }}/manage">
+        </a>
         }
       } @else {
-        <a routerLink="/">Conf House</a>
+        <a routerLink="/" class="app-title-link">Conf House</a>
       }
     </div>
   </div>

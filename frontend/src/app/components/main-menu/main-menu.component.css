@@ -54,8 +54,22 @@
   color: inherit;
   text-decoration: none;
 }
-.app-title:hover,
-.app-title a:hover {
+
+.app-title > .app-title-link {
+  display: inline-block;
+  transition: color 0.2s;
+}
+
+.app-title > .app-title-link:hover {
+  color: var(--sc-orange-on-main);
+}
+
+.app-title > .organizer-link {
+  display: inline-block;
+  transition: color 0.2s;
+}
+
+.app-title > .organizer-link:hover {
   color: var(--sc-orange-on-main);
 }
 .menu-right {
