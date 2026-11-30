@@ -8,6 +8,7 @@ import { ParticipantBilletWebTicket } from '@shared/model/billetweb-config';
 import { Session } from '@shared/model/session.model';
 import { ConferenceSpeaker, SubmitSource } from '@shared/model/speaker.model';
 import { functionBaseUrl } from './constantes';
+import { environment } from '../../environments/environment';
 import { FirestoreGenericService } from './firestore-generic.service';
 
 /** Result returned by one speaker ticket server action. */
@@ -16,6 +17,26 @@ export interface SpeakerTicketActionReport {
   conferenceSpeaker: ConferenceSpeaker;
   /** Created or updated ticket, omitted after deletion. */
   ticket?: ParticipantBilletWebTicket;
+}
+
+/** Firebase Auth account details exposed to an authorized conference organizer. */
+export interface PersonAccountReport {
+  /** Whether a Firebase Auth user was found. */
+  accountExists: boolean;
+  /** Firebase Auth UID. */
+  uid?: string;
+  /** Firebase Auth email. */
+  email?: string;
+  /** Whether Firebase considers the email verified. */
+  emailVerified?: boolean;
+  /** Whether the Firebase Auth user is disabled. */
+  disabled?: boolean;
+  /** Account creation timestamp as returned by Firebase. */
+  creationTime?: string;
+  /** Last sign-in timestamp as returned by Firebase. */
+  lastSignInTime?: string;
+  /** Firebase provider identifiers, for example `password` or `google.com`. */
+  providers?: string[];
 }
 
 /**
@@ -112,6 +133,32 @@ export class ConferenceSpeakerService extends FirestoreGenericService<Conference
     return await this.postTicketAction('deleteSpeakerTicket', { conferenceId, speakerId });
   }
 
+  /** Loads Firebase Auth details for one person through the organizer endpoint. */
+  async getPersonAccount(conferenceId: string, personId: string): Promise<PersonAccountReport> {
+    return await this.postPersonAccountAction(conferenceId, personId, 'get');
+  }
+
+  /** Marks a person's Firebase Auth email as verified without sending an email. */
+  async verifyPersonAccountEmail(
+    conferenceId: string,
+    personId: string,
+  ): Promise<PersonAccountReport> {
+    return await this.postPersonAccountAction(conferenceId, personId, 'verifyEmail');
+  }
+
+  /** Sends a Firebase verification email for a person's password account. */
+  async resendPersonAccountVerification(
+    conferenceId: string,
+    personId: string,
+  ): Promise<PersonAccountReport> {
+    return await this.postPersonAccountAction(conferenceId, personId, 'resendVerification');
+  }
+
+  /** Deletes only a person's Firebase Auth account and keeps the Person document. */
+  async deletePersonAccount(conferenceId: string, personId: string): Promise<PersonAccountReport> {
+    return await this.postPersonAccountAction(conferenceId, personId, 'delete');
+  }
+
   /** Posts one organizer-authorized speaker ticket action to the server. */
   private async postTicketAction(
     actionName: string,
@@ -129,6 +176,26 @@ export class ConferenceSpeakerService extends FirestoreGenericService<Conference
         {
           headers: { Authorization: `Bearer ${token}` },
         },
+      ),
+    );
+    return response.report;
+  }
+
+  private async postPersonAccountAction(
+    conferenceId: string,
+    personId: string,
+    action: 'get' | 'resendVerification' | 'verifyEmail' | 'delete',
+  ): Promise<PersonAccountReport> {
+    const user = this.auth.currentUser;
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    const token = await user.getIdToken();
+    const response = await firstValueFrom(
+      this.http.post<{ report: PersonAccountReport }>(
+        `${functionBaseUrl}managePersonAccount`,
+        { conferenceId, personId, action, apiKey: environment.firebase.apiKey },
+        { headers: { Authorization: `Bearer ${token}` } },
       ),
     );
     return response.report;

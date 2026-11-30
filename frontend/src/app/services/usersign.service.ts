@@ -363,6 +363,23 @@ export class UserSignService {
     }
   }
 
+  /** Sends a Firebase verification email for an existing account email address. */
+  async resendEmailVerificationForEmail(email: string): Promise<void> {
+    const normalizedEmail = String(email ?? '').trim();
+    if (!normalizedEmail) {
+      throw new Error('Email is required');
+    }
+    const url = `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${environment.firebase.apiKey}`;
+    const locale = (this.translate.currentLang || 'en').toLowerCase();
+    await firstValueFrom(
+      this.http.post(
+        url,
+        { requestType: 'VERIFY_EMAIL', email: normalizedEmail },
+        { headers: new HttpHeaders({ 'X-Firebase-Locale': locale }) },
+      ),
+    );
+  }
+
   /**
    * Returns the email associated with the pending verification flow.
    * @returns Pending email address or `null`.

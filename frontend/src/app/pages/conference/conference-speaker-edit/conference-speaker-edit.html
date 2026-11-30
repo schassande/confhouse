@@ -160,6 +160,119 @@
                   (click)="addSocialLink()"
                 ></button>
               </div>
+
+              @if (!createMode()) {
+                <section class="account-panel" aria-labelledby="speaker-account-title">
+                  <h4 id="speaker-account-title">
+                    {{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_TITLE' | translate }}
+                  </h4>
+                  <dl class="account-details">
+                    <div>
+                      <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_PERSON_FLAG' | translate }}</dt>
+                      <dd>
+                        {{
+                          (person.hasAccount
+                            ? 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_YES'
+                            : 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_NO') | translate
+                        }}
+                      </dd>
+                    </div>
+                    @if (accountReport(); as account) {
+                      <div>
+                        <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_FIREBASE_EXISTS' | translate }}</dt>
+                        <dd>
+                          {{
+                            (account.accountExists
+                              ? 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_YES'
+                              : 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_NO') | translate
+                          }}
+                        </dd>
+                      </div>
+                      @if (account.accountExists) {
+                        <div>
+                          <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_UID' | translate }}</dt>
+                          <dd>{{ account.uid }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_AUTH_MODE' | translate }}</dt>
+                          <dd>{{ formatAccountProviders(account.providers) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_EMAIL_VERIFIED' | translate }}</dt>
+                          <dd>
+                            {{
+                              (account.emailVerified
+                                ? 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_YES'
+                                : 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_NO') | translate
+                            }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_DISABLED' | translate }}</dt>
+                          <dd>
+                            {{
+                              (account.disabled
+                                ? 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_YES'
+                                : 'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_NO') | translate
+                            }}
+                          </dd>
+                        </div>
+                      }
+                    }
+                  </dl>
+                  @if (accountActionError()) {
+                    <div class="ticket-error" role="alert">{{ accountActionError() }}</div>
+                  }
+                  @if (accountReport()?.accountExists) {
+                    <div class="account-actions">
+                      @if (hasPasswordProvider() && !accountReport()?.emailVerified) {
+                        <button
+                          pButton
+                          type="button"
+                          icon="pi pi-envelope"
+                          [label]="'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_RESEND_VERIFICATION' | translate"
+                          [loading]="accountActionPending()"
+                          [disabled]="accountActionPending()"
+                          (click)="resendAccountVerificationEmail()"
+                        ></button>
+                      }
+                      @if (!accountReport()?.emailVerified) {
+                        <button
+                          pButton
+                          type="button"
+                          icon="pi pi-check"
+                          severity="secondary"
+                          [label]="'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_VERIFY' | translate"
+                          [loading]="accountActionPending()"
+                          [disabled]="accountActionPending()"
+                          (click)="verifyAccountEmail()"
+                        ></button>
+                      }
+                      @if (hasPasswordProvider()) {
+                        <button
+                          pButton
+                          type="button"
+                          icon="pi pi-key"
+                          severity="secondary"
+                          [label]="'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_RESET_PASSWORD' | translate"
+                          [loading]="accountActionPending()"
+                          [disabled]="accountActionPending()"
+                          (click)="sendAccountPasswordReset()"
+                        ></button>
+                      }
+                      <button
+                        pButton
+                        type="button"
+                        icon="pi pi-trash"
+                        severity="danger"
+                        [label]="'CONFERENCE.SPEAKERS.EDIT.ACCOUNT_DELETE' | translate"
+                        [disabled]="accountActionPending()"
+                        (click)="deleteAccount()"
+                      ></button>
+                    </div>
+                  }
+                </section>
+              }
             </p-tabpanel>
 
             <p-tabpanel [value]="1">

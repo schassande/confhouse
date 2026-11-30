@@ -98,6 +98,27 @@ Current rules:
 
 - during `email/password` sign-up, the Firebase UID becomes the `Person` ID
 - on the first OAuth login, a `Person` is created from the Firebase `User`
+
+## Conference speaker account administration
+
+The `conference-speaker` edit page exposes Firebase account information in the
+`Personne` tab for an existing speaker. It displays both the persisted
+`Person.hasAccount` flag and the result of a server-side Firebase Auth lookup,
+including account existence, UID, authentication providers, email verification,
+and disabled status.
+
+Account administration is performed through the organizer-authorized
+`managePersonAccount` HTTP function. The function accepts `get`, `verifyEmail`,
+and `delete` actions and validates the conference organizer before accessing
+Firebase Auth. `verifyEmail` sets `emailVerified` directly. `delete` removes
+only the Firebase Auth user and sets `Person.hasAccount` to `false`; it does not
+delete the `Person` document.
+
+For password accounts, the page can resend the verification email through the
+organizer-authorized function, which uses the Firebase Identity Toolkit API,
+and request a password-reset email through the Firebase client SDK. OAuth-only
+accounts do not expose password-specific actions. All account actions are
+available only when a Firebase account was found for the person.
 - email uniqueness on the application side is enforced through the `createPerson` Cloud Function
 - if `createPerson` returns `409`, the existing profile is reloaded from Firestore
 

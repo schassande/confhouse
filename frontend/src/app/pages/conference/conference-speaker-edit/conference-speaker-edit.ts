@@ -22,12 +22,16 @@ import { ConferenceSpeaker } from '@shared/model/speaker.model';
 import { ConferenceAdminService } from '../../../services/conference-admin.service';
 import { BilletwebConfigService } from '../../../services/billetweb-config.service';
 import { ConferenceService } from '../../../services/conference.service';
-import { ConferenceSpeakerService } from '../../../services/conference-speaker.service';
+import {
+  ConferenceSpeakerService,
+  PersonAccountReport,
+} from '../../../services/conference-speaker.service';
 import { ParticipantBilletwebTicketService } from '../../../services/participant-billetweb-ticket.service';
 import { PersonService } from '../../../services/person.service';
 import { SessionAllocationService } from '../../../services/session-allocation.service';
 import { SessionService } from '../../../services/session.service';
 import { SessionStatusBadgeComponent } from '../../../components/session-status-badge/session-status-badge.component';
+import { UserSignService } from '../../../services/usersign.service';
 
 interface DayAvailabilityEditor {
   dayId: string;
@@ -85,6 +89,7 @@ export class ConferenceSpeakerEdit implements OnInit {
   private readonly sessionAllocationService = inject(SessionAllocationService);
   private readonly personService = inject(PersonService);
   private readonly translateService = inject(TranslateService);
+  private readonly userSignService = inject(UserSignService);
 
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -94,6 +99,9 @@ export class ConferenceSpeakerEdit implements OnInit {
   readonly participantTicket = signal<ParticipantBilletWebTicket | undefined>(undefined);
   readonly ticketActionPending = signal(false);
   readonly ticketActionError = signal('');
+  readonly accountReport = signal<PersonAccountReport | undefined>(undefined);
+  readonly accountActionPending = signal(false);
+  readonly accountActionError = signal('');
   readonly sessions = signal<Session[]>([]);
   readonly sessionAllocations = signal<SessionAllocation[]>([]);
   readonly personsById = signal<Map<string, Person>>(new Map());
@@ -235,6 +243,7 @@ export class ConferenceSpeakerEdit implements OnInit {
         );
         this.initFromRoute(conferenceSpeakers);
         void this.loadParticipantTicket();
+        void this.loadPersonAccount();
         this.loading.set(false);
       },
       error: (error) => {
@@ -445,6 +454,75 @@ export class ConferenceSpeakerEdit implements OnInit {
     }
   }
 
+  /** Returns whether the Firebase account has an email/password sign-in provider. */
+  hasPasswordProvider(): boolean {
+    return this.accountReport()?.providers?.includes('password') ?? false;
+  }
+
+  /** Formats Firebase provider identifiers for display in the account panel. */
+  formatAccountProviders(providers: string[] | undefined): string {
+    return providers?.join(', ') || this.translateService.instant('CONFERENCE.SPEAKERS.EDIT.ACCOUNT_UNKNOWN');
+  }
+
+  /** Sends a Firebase verification email to the speaker account. */
+  async resendAccountVerificationEmail(): Promise<void> {
+    const person = this.editingPerson();
+    if (!person || !this.accountReport()?.accountExists || !this.hasPasswordProvider()) {
+      return;
+    }
+    await this.runAccountAction(async () => {
+      await this.conferenceSpeakerService.resendPersonAccountVerification(
+        this.conferenceId(),
+        person.id,
+      );
+    });
+  }
+
+  /** Sends a Firebase password reset email to the speaker account. */
+  async sendAccountPasswordReset(): Promise<void> {
+    const person = this.editingPerson();
+    if (!person || !this.accountReport()?.accountExists || !this.hasPasswordProvider()) {
+      return;
+    }
+    await this.runAccountAction(async () => {
+      await this.userSignService.sendPasswordReset(person.email);
+    });
+  }
+
+  /** Marks the Firebase Auth email as verified without sending a verification email. */
+  async verifyAccountEmail(): Promise<void> {
+    const person = this.editingPerson();
+    if (!person || !this.accountReport()?.accountExists || this.accountReport()?.emailVerified) {
+      return;
+    }
+    await this.runAccountAction(async () => {
+      const report = await this.conferenceSpeakerService.verifyPersonAccountEmail(
+        this.conferenceId(),
+        person.id,
+      );
+      this.accountReport.set(report);
+    });
+  }
+
+  /** Deletes the Firebase Auth account while preserving the Person document. */
+  async deleteAccount(): Promise<void> {
+    const person = this.editingPerson();
+    if (!person || !this.accountReport()?.accountExists || this.accountActionPending()) {
+      return;
+    }
+    if (!confirm(this.translateService.instant('CONFERENCE.SPEAKERS.EDIT.ACCOUNT_DELETE_CONFIRM'))) {
+      return;
+    }
+    await this.runAccountAction(async () => {
+      const report = await this.conferenceSpeakerService.deletePersonAccount(
+        this.conferenceId(),
+        person.id,
+      );
+      this.accountReport.set(report);
+      this.editingPerson.update((current) => (current ? { ...current, hasAccount: false } : current));
+    });
+  }
+
   formatRange(range: [number, number]): string {
     return `${this.formatMinutes(range[0])} - ${this.formatMinutes(range[1])}`;
   }
@@ -558,6 +636,40 @@ export class ConferenceSpeakerEdit implements OnInit {
         conferenceSpeaker.unavailableSlotsId ?? [],
       ),
     );
+  }
+
+  /** Loads Firebase Auth metadata for the person currently being edited. */
+  private async loadPersonAccount(): Promise<void> {
+    const person = this.editingPerson();
+    if (!person || this.createMode()) {
+      this.accountReport.set(undefined);
+      return;
+    }
+    try {
+      this.accountReport.set(
+        await this.conferenceSpeakerService.getPersonAccount(this.conferenceId(), person.id),
+      );
+    } catch (error) {
+      console.error('Error while loading Firebase account details:', error);
+      this.accountActionError.set(this.readErrorMessage(error));
+    }
+  }
+
+  /** Runs one account action and exposes a localized-friendly error to the template. */
+  private async runAccountAction(action: () => Promise<void>): Promise<void> {
+    if (this.accountActionPending()) {
+      return;
+    }
+    this.accountActionPending.set(true);
+    this.accountActionError.set('');
+    try {
+      await action();
+    } catch (error: unknown) {
+      console.error('Error while managing Firebase account:', error);
+      this.accountActionError.set(this.readErrorMessage(error));
+    } finally {
+      this.accountActionPending.set(false);
+    }
   }
 
   /** Loads the ticket referenced by the current conference speaker. */
