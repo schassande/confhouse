@@ -87,6 +87,29 @@
   color: var(--p-red-600);
 }
 
+.synchronization-orphans {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.synchronization-orphans p {
+  margin: 0;
+}
+
+.synchronization-ticket-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.synchronization-ticket-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .ticket-badge {
   background: var(--p-primary-100);
   color: var(--p-primary-700);

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { firstValueFrom, from, map, Observable } from 'rxjs';
 import { ParticipantBilletWebTicket } from '@shared/model/billetweb-config';
 import { FirestoreGenericService } from './firestore-generic.service';
 
@@ -24,5 +25,29 @@ export class ParticipantBilletwebTicketService extends FirestoreGenericService<P
       orderedIds.map(async (id) => await firstValueFrom(this.byId(id)))
     );
     return items.filter((item): item is ParticipantBilletWebTicket => !!item);
+  }
+
+  /**
+   * Loads all locally persisted participant tickets for one conference.
+   *
+   * @param conferenceId Conference identifier.
+   * @returns Observable of local participant tickets.
+   */
+  byConferenceId(conferenceId: string): Observable<ParticipantBilletWebTicket[]> {
+    return from(
+      getDocs(
+        query(
+          collection(this.firestore, this.getCollectionName()),
+          where('conferenceId', '==', conferenceId),
+        ),
+      ),
+    ).pipe(
+      map((snapshot) =>
+        snapshot.docs.map((document) => ({
+          ...(document.data() as ParticipantBilletWebTicket),
+          id: document.id,
+        })),
+      ),
+    );
   }
 }

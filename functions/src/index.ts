@@ -32,6 +32,7 @@ import { notifyManagerOnSponsorCreate } from './sponsor/communication/notify-man
 import { listPublicSponsors } from './sponsor/public-list';
 import { deleteSpeakerTicket } from './ticket/speaker/delete';
 import { upsertSpeakerTicket } from './ticket/speaker/upsert';
+import { syncSpeakerTicket, synchronizeSpeakerTickets } from './ticket/speaker/sync';
 import { managePersonAccount } from './person/account-admin';
 
 setGlobalOptions({ maxInstances: 10 });
@@ -70,6 +71,8 @@ export {
   listPublicSponsors,
   recomputeConferenceDashboardDaily,
   upsertSpeakerTicket,
+  synchronizeSpeakerTickets,
+  syncSpeakerTicket,
   deleteSpeakerTicket,
   managePersonAccount,
 };

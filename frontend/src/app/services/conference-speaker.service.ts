@@ -5,6 +5,7 @@ import { Firestore } from '@angular/fire/firestore';
 import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { firstValueFrom, from, map, Observable } from 'rxjs';
 import { ParticipantBilletWebTicket } from '@shared/model/billetweb-config';
+import { BilletwebAttendee } from './billetweb-api.service';
 import { Session } from '@shared/model/session.model';
 import { ConferenceSpeaker, SubmitSource } from '@shared/model/speaker.model';
 import { functionBaseUrl } from './constantes';
@@ -123,6 +124,34 @@ export class ConferenceSpeakerService extends FirestoreGenericService<Conference
     speakerId: string,
   ): Promise<SpeakerTicketActionReport> {
     return await this.postTicketAction('upsertSpeakerTicket', { conferenceId, speakerId });
+  }
+
+  /**
+   * Persists one existing BilletWeb attendee as a local ticket and links it to a speaker.
+   *
+   * @param conferenceId Conference identifier.
+   * @param speakerId Conference speaker document identifier.
+   * @param attendee Existing BilletWeb attendee to persist locally.
+   * @returns Updated speaker and local ticket report.
+   */
+  async persistSpeakerTicketFromBilletweb(
+    conferenceId: string,
+    speakerId: string,
+    attendee: BilletwebAttendee,
+  ): Promise<SpeakerTicketActionReport> {
+    const user = this.auth.currentUser;
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    const token = await user.getIdToken();
+    const response = await firstValueFrom(
+      this.http.post<{ report: SpeakerTicketActionReport }>(
+        `${functionBaseUrl}syncSpeakerTicket`,
+        { conferenceId, speakerId, attendee },
+        { headers: { Authorization: `Bearer ${token}` } },
+      ),
+    );
+    return response.report;
   }
 
   /** Deletes the BilletWeb ticket for one conference speaker. */

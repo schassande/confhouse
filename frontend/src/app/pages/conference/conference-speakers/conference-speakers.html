@@ -126,6 +126,15 @@
             [disabled]="bulkTicketCreationPending() || bulkTicketCandidateCount() === 0"
             (click)="createTicketsForFilteredSpeakers()"
           ></button>
+          <button
+            pButton
+            type="button"
+            icon="pi pi-sync"
+            [label]="'CONFERENCE.SPEAKERS.SYNCHRONIZE_TICKETS' | translate"
+            [loading]="synchronizationPending()"
+            [disabled]="bulkTicketCreationPending() || synchronizationPending()"
+            (click)="synchronizeSpeakerTickets()"
+          ></button>
           @if (bulkTicketSuccessCount() > 0 || bulkTicketFailures().length > 0) {
             <span class="bulk-summary" aria-live="polite">
               {{
@@ -146,6 +155,44 @@
                 <strong>{{ failure.speakerName }}</strong
                 >: {{ failure.message }}
               </li>
+            }
+          </ul>
+        }
+        @if (
+          synchronizationLinkedCount() > 0 ||
+          synchronizationUnmatchedCount() > 0 ||
+          synchronizationOrphanTicketIds().length > 0 ||
+          synchronizationFailures().length > 0
+        ) {
+          <div class="bulk-summary" aria-live="polite">
+            {{
+              'CONFERENCE.SPEAKERS.SYNCHRONIZATION_SUMMARY'
+                | translate
+                  : {
+                      linked: synchronizationLinkedCount(),
+                      unmatched: synchronizationUnmatchedCount(),
+                      orphaned: synchronizationOrphanTicketIds().length,
+                      failed: synchronizationFailures().length,
+                    }
+            }}
+          </div>
+        }
+        @if (synchronizationOrphanTicketIds().length > 0) {
+          <div class="synchronization-orphans">
+            <p>{{ 'CONFERENCE.SPEAKERS.SYNCHRONIZATION_ORPHANS' | translate }}</p>
+            <textarea
+              pTextarea
+              readonly
+              [rows]="8"
+              [value]="synchronizationOrphanTicketIds().join('\n')"
+              aria-label="{{ 'CONFERENCE.SPEAKERS.SYNCHRONIZATION_ORPHANS' | translate }}"
+            ></textarea>
+          </div>
+        }
+        @if (synchronizationFailures().length > 0) {
+          <ul class="bulk-failures">
+            @for (failure of synchronizationFailures(); track $index) {
+              <li>{{ failure }}</li>
             }
           </ul>
         }
@@ -208,3 +255,60 @@
     <div class="empty-message">{{ 'CONFERENCE.SPEAKERS.EMPTY' | translate }}</div>
   </ng-template>
 </p-dataview>
+
+<p-dialog
+  [header]="'CONFERENCE.SPEAKERS.SYNCHRONIZATION_DIALOG_TITLE' | translate"
+  [modal]="true"
+  [closable]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [visible]="synchronizationDialogVisible()"
+  [style]="{ width: '36rem', 'max-width': '95vw' }"
+  (onHide)="closeSynchronizationSelection()"
+>
+  @let candidate = synchronizationCandidate();
+  @if (candidate) {
+    <p>
+      {{
+        'CONFERENCE.SPEAKERS.SYNCHRONIZATION_DIALOG_SPEAKER'
+          | translate
+            : {
+                name: candidate.speakerView.fullName || candidate.speakerView.conferenceSpeaker.personId,
+                email: candidate.speakerView.person?.email || '-',
+              }
+      }}
+    </p>
+    <div class="synchronization-ticket-options">
+      @for (attendee of candidate.attendees; track attendeeDisplayId(attendee)) {
+        <div class="synchronization-ticket-option">
+          <p-radiobutton
+            [inputId]="'synchronization-ticket-' + attendeeDisplayId(attendee)"
+            name="synchronizationTicket"
+            [value]="attendeeDisplayId(attendee)"
+            [ngModel]="synchronizationSelectedTicketId()"
+            (ngModelChange)="synchronizationSelectedTicketId.set($event)"
+          />
+          <label [for]="'synchronization-ticket-' + attendeeDisplayId(attendee)">
+            {{ attendeeDisplayId(attendee) }} - {{ attendee.firstname }} {{ attendee.name }}
+          </label>
+        </div>
+      }
+    </div>
+  }
+  <ng-template pTemplate="footer">
+    <button
+      pButton
+      type="button"
+      severity="secondary"
+      [label]="'CONFERENCE.SPEAKERS.SYNCHRONIZATION_SKIP' | translate"
+      (click)="skipSynchronizationSelection()"
+    ></button>
+    <button
+      pButton
+      type="button"
+      [label]="'COMMON.SAVE' | translate"
+      [disabled]="!synchronizationSelectedTicketId()"
+      (click)="confirmSynchronizationSelection()"
+    ></button>
+  </ng-template>
+</p-dialog>

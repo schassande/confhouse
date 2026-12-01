@@ -20,6 +20,34 @@ import { logger } from 'firebase-functions';
 const BILLETWEB_KEY_SECRET_NAME = 'BILLETWEB_KEY';
 
 /**
+ * Retrieves the first BilletWeb attendees page for one event and ticket type.
+ *
+ * @param credentials BilletWeb credentials and configured event.
+ * @param eventId BilletWeb event identifier.
+ * @param ticketTypeId BilletWeb ticket type identifier passed to the API `ticket` filter.
+ * @returns Normalized attendees returned by BilletWeb.
+ */
+export async function fetchBilletwebAttendees(
+  credentials: BilletwebCredentials,
+  eventId: string,
+  ticketTypeId: string,
+): Promise<BilletwebAttendee[]> {
+  const normalizedEventId = String(eventId ?? '').trim();
+  const normalizedTicketTypeId = String(ticketTypeId ?? '').trim();
+  if (!normalizedEventId || !normalizedTicketTypeId) {
+    throw new HttpError(
+      400,
+      'BilletWeb event and ticket type are required',
+      'SYNC_SPEAKER_TICKETS rejected: missing event or ticket type',
+    );
+  }
+
+  const query = `?user=${encodeURIComponent(credentials.userId)}&key=${encodeURIComponent(credentials.key)}&version=${encodeURIComponent(credentials.keyVersion)}`;
+  const url = `${credentials.apiUrl}/event/${encodeURIComponent(normalizedEventId)}/attendees${query}&ticket=${encodeURIComponent(normalizedTicketTypeId)}`;
+  return normalizeAttendeesResponse(await callBilletwebApi(url, undefined, 'GET'));
+}
+
+/**
  * Loads BilletWeb config.
  * @param db Firestore instance.
  * @param conferenceId Conference identifier.

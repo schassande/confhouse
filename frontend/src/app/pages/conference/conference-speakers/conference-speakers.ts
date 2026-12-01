@@ -14,12 +14,15 @@ import { SelectModule } from 'primeng/select';
 import { SliderModule } from 'primeng/slider';
 import { TabsModule } from 'primeng/tabs';
 import { TextareaModule } from 'primeng/textarea';
+import { DialogModule } from 'primeng/dialog';
+import { RadioButtonModule } from 'primeng/radiobutton';
 import { BilletwebConfig } from '@shared/model/billetweb-config';
 import { Conference, Day, Slot } from '@shared/model/conference.model';
 import { Person } from '@shared/model/person.model';
 import { Session, SessionAllocation } from '@shared/model/session.model';
 import { ConferenceSpeaker } from '@shared/model/speaker.model';
 import { BilletwebConfigService } from '../../../services/billetweb-config.service';
+import { BilletwebApiService, BilletwebAttendee } from '../../../services/billetweb-api.service';
 import { ConferenceService } from '../../../services/conference.service';
 import { ConferenceSpeakerService } from '../../../services/conference-speaker.service';
 import { PersonService } from '../../../services/person.service';
@@ -41,6 +44,20 @@ interface BulkTicketFailure {
   speakerName: string;
   /** User-facing error returned by the operation. */
   message: string;
+}
+
+/** A speaker and the BilletWeb attendee candidates requiring manual selection. */
+interface SpeakerTicketSyncCandidate {
+  speakerView: ConferenceSpeakerView;
+  attendees: BilletwebAttendee[];
+}
+
+/** Data loaded before the local speaker-ticket synchronization starts. */
+interface SpeakerTicketSynchronizationData {
+  attendees: BilletwebAttendee[];
+  pendingSpeakerViews: ConferenceSpeakerView[];
+  allSpeakerViewsByEmail: Map<string, ConferenceSpeakerView[]>;
+  attendeesByEmail: Map<string, BilletwebAttendee[]>;
 }
 
 interface SpeakerSessionTypeCount {
@@ -100,6 +117,8 @@ interface SpeakerSessionView {
     CheckboxModule,
     TextareaModule,
     SliderModule,
+    DialogModule,
+    RadioButtonModule,
   ],
   templateUrl: './conference-speakers.html',
   styleUrl: './conference-speakers.scss',
@@ -109,6 +128,7 @@ export class ConferenceSpeakers implements OnInit {
   private readonly router = inject(Router);
   private readonly conferenceService = inject(ConferenceService);
   private readonly billetwebConfigService = inject(BilletwebConfigService);
+  private readonly billetwebApiService = inject(BilletwebApiService);
   private readonly conferenceSpeakerService = inject(ConferenceSpeakerService);
   private readonly sessionService = inject(SessionService);
   private readonly sessionAllocationService = inject(SessionAllocationService);
@@ -132,6 +152,17 @@ export class ConferenceSpeakers implements OnInit {
   readonly bulkTicketCreationPending = signal(false);
   readonly bulkTicketSuccessCount = signal(0);
   readonly bulkTicketFailures = signal<BulkTicketFailure[]>([]);
+  readonly synchronizationPending = signal(false);
+  readonly synchronizationLinkedCount = signal(0);
+  readonly synchronizationUnmatchedCount = signal(0);
+  readonly synchronizationOrphanTicketIds = signal<string[]>([]);
+  readonly synchronizationFailures = signal<string[]>([]);
+  readonly synchronizationDialogVisible = signal(false);
+  readonly synchronizationCandidate = signal<SpeakerTicketSyncCandidate | null>(null);
+  readonly synchronizationSelectedTicketId = signal('');
+  private synchronizationDialogResolver:
+    | ((attendee: BilletwebAttendee | undefined) => void)
+    | undefined;
   readonly editDialogVisible = signal(false);
   readonly createMode = signal(false);
   readonly editingConferenceSpeaker = signal<ConferenceSpeaker | null>(null);
@@ -276,10 +307,7 @@ export class ConferenceSpeakers implements OnInit {
       const person = personsById.get(conferenceSpeaker.personId);
       const firstName = String(person?.firstName ?? '').trim();
       const lastName = String(person?.lastName ?? '').trim();
-      const fullName = [firstName, lastName]
-        .filter((value) => !!value)
-        .join(' ')
-        .trim();
+      const fullName = [firstName, lastName].filter((value) => !!value).join(' ').trim();
       const company = String(person?.speaker?.company ?? '').trim();
 
       const countsByTypeId = new Map<string, number>();
@@ -388,31 +416,44 @@ export class ConferenceSpeakers implements OnInit {
       conferenceSpeakers: this.conferenceSpeakerService.byConferenceId(conferenceId).pipe(take(1)),
       sessions: this.sessionService.byConferenceId(conferenceId).pipe(take(1)),
       sessionAllocations: this.sessionAllocationService.byConferenceId(conferenceId).pipe(take(1)),
-      persons: this.personService.bySubmittedConferenceId(conferenceId).pipe(take(1)),
     }).subscribe({
-      next: ({
-        conference,
-        billetwebConfig,
-        conferenceSpeakers,
-        sessions,
-        sessionAllocations,
-        persons,
-      }) => {
-        this.conference.set(conference);
-        this.billetwebConfig.set(billetwebConfig);
-        this.conferenceSpeakers.set(conferenceSpeakers);
-        this.sessions.set(sessions);
-        this.sessionAllocations.set(sessionAllocations);
-        this.personsById.set(
-          new Map(persons.filter((person) => !!person.id).map((person) => [person.id, person])),
-        );
-        this.loading.set(false);
+      next: async ({ conference, billetwebConfig, conferenceSpeakers, sessions, sessionAllocations }) => {
+        try {
+          this.conference.set(conference);
+          this.billetwebConfig.set(billetwebConfig);
+          this.conferenceSpeakers.set(conferenceSpeakers);
+          this.sessions.set(sessions);
+          this.sessionAllocations.set(sessionAllocations);
+
+          // Load exactly the Person documents referenced by the speakers displayed on this page.
+          const persons = await this.loadPersonsForConferenceSpeakers(conferenceSpeakers);
+          this.personsById.set(new Map(persons.map((person) => [person.id, person])));
+        } catch (error: unknown) {
+          console.error('Error loading conference speaker persons:', error);
+        } finally {
+          this.loading.set(false);
+        }
       },
       error: (error) => {
         console.error('Error loading conference speakers page:', error);
         this.loading.set(false);
       },
     });
+  }
+
+  /** Loads the Person documents referenced by the already loaded conference-speaker projections. */
+  private async loadPersonsForConferenceSpeakers(speakers: ConferenceSpeaker[]): Promise<Person[]> {
+    const personIds = Array.from(
+      new Set(
+        speakers
+          .map((speaker) => String(speaker.personId ?? '').trim())
+          .filter((personId) => !!personId),
+      ),
+    );
+    const persons = await Promise.all(
+      personIds.map(async (personId) => await firstValueFrom(this.personService.byId(personId).pipe(take(1)))),
+    );
+    return persons.filter((person): person is Person => !!person?.id);
   }
 
   openSpeakerEdit(view: ConferenceSpeakerView): void {
@@ -496,6 +537,268 @@ export class ConferenceSpeakers implements OnInit {
     }
   }
 
+  /**
+   * Synchronizes existing BilletWeb attendees with speakers lacking a local ticket reference.
+   * BilletWeb retrieval and local ticket persistence are server-side; this method only matches attendees to displayed speakers and requests the authorized persistence action.
+   */
+  async synchronizeSpeakerTickets(): Promise<void> {
+    // Step 1: validate the current state before starting an external synchronization.
+    if (this.synchronizationPending() || !this.hasSpeakerTicketConfiguration()) {
+      return;
+    }
+
+    const conferenceId = this.conferenceId();
+    const ticketTypeId = String(this.billetwebConfig()?.ticketTypes?.speaker?.ticketTypeId ?? '').trim();
+    if (!conferenceId || !ticketTypeId) {
+      return;
+    }
+
+    // Step 2: reset the previous report and disable concurrent synchronization actions.
+    this.synchronizationPending.set(true);
+    this.synchronizationLinkedCount.set(0);
+    this.synchronizationUnmatchedCount.set(0);
+    this.synchronizationOrphanTicketIds.set([]);
+    this.synchronizationFailures.set([]);
+
+    try {
+      // Step 3: retrieve Billetweb attendees and derive pending speakers from the displayed page data.
+      const synchronizationData = await this.loadSynchronizationData(conferenceId, ticketTypeId);
+      const orphanTicketIds = new Set<string>();
+      const matchedSpeakerIds = new Set<string>();
+
+      // Step 4: link speakers with exactly one Billetweb attendee and queue duplicate matches.
+      const multipleMatches = await this.processUniqueSpeakerMatches(synchronizationData, matchedSpeakerIds);
+
+      // Step 5: report Billetweb tickets that do not belong to a known speaker email.
+      this.collectUnknownSpeakerTicketIds(synchronizationData, orphanTicketIds);
+
+      // Step 6: resolve duplicate email matches one speaker at a time through the popup.
+      await this.processMultipleSpeakerMatches(
+        multipleMatches,
+        matchedSpeakerIds,
+        orphanTicketIds,
+      );
+
+      // Step 7: publish the synchronization summary for the organizer.
+      this.updateSynchronizationUnmatchedCount(synchronizationData.pendingSpeakerViews, matchedSpeakerIds);
+      this.synchronizationOrphanTicketIds.set(Array.from(orphanTicketIds));
+    } catch (error: unknown) {
+      // Step 8: expose API or persistence failures without creating a false success report.
+      console.error('[BilletWeb speaker synchronization] failed', {
+        conferenceId,
+        message: this.readErrorMessage(error),
+      });
+      this.synchronizationFailures.set([this.readErrorMessage(error)]);
+    } finally {
+      // Step 9: allow the organizer to start another synchronization.
+      this.synchronizationPending.set(false);
+    }
+  }
+
+  /** Loads Billetweb attendees and the email indexes used by synchronization. */
+  private async loadSynchronizationData(
+    conferenceId: string,
+    ticketTypeId: string,
+  ): Promise<SpeakerTicketSynchronizationData> {
+    const attendees = await this.billetwebApiService.listSpeakerAttendees({ conferenceId, ticketTypeId });
+    const pendingSpeakerViews = this.speakerViews().filter(
+      (view) => !String(view.conferenceSpeaker.ticketId ?? '').trim(),
+    );
+
+    return {
+      attendees,
+      pendingSpeakerViews,
+      allSpeakerViewsByEmail: this.indexSpeakerViewsByEmail(true),
+      attendeesByEmail: this.indexAttendeesByEmail(attendees),
+    };
+  }
+
+  /** Links unique email matches and returns speakers that require manual ticket selection. */
+  private async processUniqueSpeakerMatches(
+    data: SpeakerTicketSynchronizationData,
+    matchedSpeakerIds: Set<string>
+  ): Promise<SpeakerTicketSyncCandidate[]> {
+    const multipleMatches: SpeakerTicketSyncCandidate[] = [];
+
+    for (const speakerView of data.pendingSpeakerViews) {
+      const email = this.normalizeEmail(speakerView.person?.email);
+      const matchingAttendees = email ? data.attendeesByEmail.get(email) ?? [] : [];
+      if (matchingAttendees.length === 0) {
+        continue;
+      }
+
+      if (matchingAttendees.length > 1) {
+        multipleMatches.push({ speakerView, attendees: matchingAttendees });
+        continue;
+      }
+
+      const attendee = matchingAttendees[0];
+      const attendeeId = this.attendeeDisplayId(attendee);
+      if (await this.linkSynchronizedSpeaker(speakerView, attendee)) {
+        matchedSpeakerIds.add(speakerView.conferenceSpeaker.id);
+      }
+    }
+
+    return multipleMatches;
+  }
+
+  /** Adds attendees whose normalized email does not belong to any known speaker. */
+  private collectUnknownSpeakerTicketIds(
+    data: SpeakerTicketSynchronizationData,
+    orphanTicketIds: Set<string>,
+  ): void {
+    data.attendees.forEach((attendee) => {
+      const email = this.normalizeEmail(attendee.email);
+      if (!email || (data.allSpeakerViewsByEmail.get(email) ?? []).length === 0) {
+        this.addOrphanTicketId(orphanTicketIds, this.attendeeDisplayId(attendee));
+      }
+    });
+  }
+
+  /** Resolves duplicate email matches sequentially and links only confirmed local tickets. */
+  private async processMultipleSpeakerMatches(
+    candidates: SpeakerTicketSyncCandidate[],
+    matchedSpeakerIds: Set<string>,
+    orphanTicketIds: Set<string>,
+  ): Promise<void> {
+    for (const candidate of candidates) {
+      const selectedAttendee = await this.requestSynchronizationSelection(candidate);
+      if (!selectedAttendee) {
+        candidate.attendees.forEach((attendee) => {
+          this.addOrphanTicketId(orphanTicketIds, this.attendeeDisplayId(attendee));
+        });
+        continue;
+      }
+      if (await this.linkSynchronizedSpeaker(candidate.speakerView, selectedAttendee)) {
+        matchedSpeakerIds.add(candidate.speakerView.conferenceSpeaker.id);
+      }
+    }
+  }
+
+  /** Updates the unmatched-speaker count after all automatic and manual matches are known. */
+  private updateSynchronizationUnmatchedCount(
+    pendingSpeakerViews: ConferenceSpeakerView[],
+    matchedSpeakerIds: Set<string>,
+  ): void {
+    this.synchronizationUnmatchedCount.set(
+      pendingSpeakerViews.filter((view) => !matchedSpeakerIds.has(view.conferenceSpeaker.id)).length,
+    );
+  }
+
+  /** Adds a non-empty Billetweb identifier to the orphan report. */
+  private addOrphanTicketId(orphanTicketIds: Set<string>, ticketId: string): void {
+    if (ticketId) {
+      orphanTicketIds.add(ticketId);
+    }
+  }
+
+  /** Confirms the currently selected attendee in the sequential synchronization dialog. */
+  confirmSynchronizationSelection(): void {
+    const candidate = this.synchronizationCandidate();
+    const selectedId = this.synchronizationSelectedTicketId();
+    const attendee = candidate?.attendees.find((item) => this.attendeeDisplayId(item) === selectedId);
+    this.resolveSynchronizationSelection(attendee);
+  }
+
+  /** Skips the current multiple-match synchronization dialog. */
+  skipSynchronizationSelection(): void {
+    this.resolveSynchronizationSelection(undefined);
+  }
+
+  /** Closes the synchronization dialog without persisting an association. */
+  closeSynchronizationSelection(): void {
+    this.resolveSynchronizationSelection(undefined);
+  }
+
+  /**
+   * Builds an email index for speaker views.
+   *
+   * @param includeLinked Whether speakers already carrying a local ticket should be included.
+   */
+  private indexSpeakerViewsByEmail(includeLinked = false): Map<string, ConferenceSpeakerView[]> {
+    const index = new Map<string, ConferenceSpeakerView[]>();
+    this.speakerViews()
+      .filter(
+        (view) => includeLinked || !String(view.conferenceSpeaker.ticketId ?? '').trim(),
+      )
+      .forEach((view) => {
+        const email = this.normalizeEmail(view.person?.email);
+        if (!email) {
+          return;
+        }
+        index.set(email, [...(index.get(email) ?? []), view]);
+      });
+    return index;
+  }
+
+  /** Groups normalized BilletWeb attendees by their case-insensitive email. */
+  private indexAttendeesByEmail(attendees: BilletwebAttendee[]): Map<string, BilletwebAttendee[]> {
+    const index = new Map<string, BilletwebAttendee[]>();
+    attendees.forEach((attendee) => {
+      const email = this.normalizeEmail(attendee.email);
+      if (!email) {
+        return;
+      }
+      index.set(email, [...(index.get(email) ?? []), attendee]);
+    });
+    return index;
+  }
+
+  /** Creates or reuses the local ticket for an attendee and links it to the speaker. */
+  private async linkSynchronizedSpeaker(
+    speakerView: ConferenceSpeakerView,
+    attendee: BilletwebAttendee,
+  ): Promise<boolean> {
+    try {
+      const report = await this.conferenceSpeakerService.persistSpeakerTicketFromBilletweb(
+        this.conferenceId(),
+        speakerView.conferenceSpeaker.id,
+        attendee,
+      );
+      this.replaceConferenceSpeaker(report.conferenceSpeaker);
+      this.synchronizationLinkedCount.update((count) => count + 1);
+      return true;
+    } catch (error: unknown) {
+      this.synchronizationFailures.update((failures) => [
+        ...failures,
+        `${speakerView.fullName || speakerView.conferenceSpeaker.personId}: ${this.readErrorMessage(error)}`,
+      ]);
+      return false;
+    }
+  }
+
+  /** Opens the next multiple-match dialog and resolves when the organizer chooses or skips. */
+  private requestSynchronizationSelection(
+    candidate: SpeakerTicketSyncCandidate,
+  ): Promise<BilletwebAttendee | undefined> {
+    this.synchronizationCandidate.set(candidate);
+    this.synchronizationSelectedTicketId.set(this.attendeeDisplayId(candidate.attendees[0]));
+    this.synchronizationDialogVisible.set(true);
+    return new Promise((resolve) => {
+      this.synchronizationDialogResolver = resolve;
+    });
+  }
+
+  /** Resolves and closes the current multiple-match dialog. */
+  private resolveSynchronizationSelection(attendee: BilletwebAttendee | undefined): void {
+    const resolver = this.synchronizationDialogResolver;
+    this.synchronizationDialogResolver = undefined;
+    this.synchronizationDialogVisible.set(false);
+    this.synchronizationCandidate.set(null);
+    this.synchronizationSelectedTicketId.set('');
+    resolver?.(attendee);
+  }
+
+  /** Returns the stable BilletWeb identifier shown to the organizer. */
+  attendeeDisplayId(attendee: BilletwebAttendee): string {
+    return String(attendee.id ?? '').trim() || String(attendee.ext_id ?? '').trim();
+  }
+
+  /** Normalizes an email for case-insensitive, whitespace-tolerant matching. */
+  private normalizeEmail(email: unknown): string {
+    return String(email ?? '').trim().toLowerCase();
+  }
+
   /** Replaces one conference speaker after a successful ticket action. */
   private replaceConferenceSpeaker(updatedSpeaker: ConferenceSpeaker): void {
     this.conferenceSpeakers.update((speakers) =>
@@ -571,11 +874,6 @@ export class ConferenceSpeakers implements OnInit {
 
     this.saving.set(true);
     try {
-      console.log('[ConferenceSpeakers] Saving person in collection "person"...', {
-        personId: nextPerson.id,
-        conferenceId: this.conferenceId(),
-        createMode: isCreateMode,
-      });
       let savedPerson: Person;
       try {
         savedPerson = await firstValueFrom(
@@ -583,10 +881,6 @@ export class ConferenceSpeakers implements OnInit {
             ? this.personService.createViaFunction(nextPerson)
             : this.personService.save(nextPerson),
         );
-        console.log('[ConferenceSpeakers] Saved person.', {
-          personId: savedPerson.id,
-          createMode: isCreateMode,
-        });
       } catch (error) {
         console.error('[ConferenceSpeakers] Failed saving person.', {
           personId: nextPerson.id,
@@ -607,24 +901,10 @@ export class ConferenceSpeakers implements OnInit {
         sourceId: isCreateMode ? '' : String(conferenceSpeaker.sourceId ?? '').trim(),
       };
 
-      console.log(
-        '[ConferenceSpeakers] Saving conference speaker in collection "conference-speaker"...',
-        {
-          conferenceSpeakerId: nextConferenceSpeaker.id,
-          conferenceId: nextConferenceSpeaker.conferenceId,
-          personId: nextConferenceSpeaker.personId,
-        },
-      );
       let savedConferenceSpeaker: ConferenceSpeaker;
       try {
         savedConferenceSpeaker = await firstValueFrom(
           this.conferenceSpeakerService.save(nextConferenceSpeaker),
-        );
-        console.log(
-          '[ConferenceSpeakers] Saved conference speaker in collection "conference-speaker".',
-          {
-            conferenceSpeakerId: savedConferenceSpeaker.id,
-          },
         );
       } catch (error) {
         console.error('[ConferenceSpeakers] Failed saving collection "conference-speaker".', {

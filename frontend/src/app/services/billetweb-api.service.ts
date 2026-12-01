@@ -30,6 +30,38 @@ export interface BilletwebFieldOption {
   answers?: string[];
 }
 
+/** Represents a normalized attendee returned by BilletWeb. */
+export interface BilletwebAttendee {
+  /** Internal BilletWeb ticket identifier. */
+  id: string;
+  /** External BilletWeb ticket identifier. */
+  ext_id: string;
+  /** Participant email. */
+  email: string;
+  /** Participant first name. */
+  firstname: string;
+  /** Participant last name. */
+  name: string;
+  /** BilletWeb ticket label. */
+  ticket: string;
+  /** BilletWeb ticket type identifier. */
+  ticket_id: string;
+  /** Ticket status flag returned by BilletWeb. */
+  disabled: string;
+  /** Ticket management URL. */
+  product_management: string;
+  /** Ticket download URL. */
+  product_download: string;
+  /** Internal BilletWeb order identifier. */
+  order_id: string;
+  /** External BilletWeb order identifier. */
+  order_ext_id: string;
+  /** Order email. */
+  order_email: string;
+  /** Order date. */
+  order_date: string;
+}
+
 interface BilletwebFetchBasePayload {
   conferenceId: string;
   apiUrl: string;
@@ -95,6 +127,33 @@ export class BilletwebApiService {
       )
     );
     return response.fields ?? [];
+  }
+
+  /**
+   * Retrieves the first attendee page for one configured event and ticket type.
+   *
+   * @param payload Conference context and the BilletWeb ticket type identifier.
+   * @returns Normalized BilletWeb attendees.
+   */
+  async listSpeakerAttendees(
+    payload: { conferenceId: string; ticketTypeId: string },
+  ): Promise<BilletwebAttendee[]> {
+    const idToken = await this.getIdTokenOrThrow();
+    const response = await firstValueFrom(
+      this.http.post<{ report: { attendees: BilletwebAttendee[] } }>(
+        `${functionBaseUrl}synchronizeSpeakerTickets`,
+        {
+          conferenceId: payload.conferenceId,
+          ticketTypeId: payload.ticketTypeId,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        },
+      ),
+    );
+    return response.report?.attendees ?? [];
   }
 
   private async getIdTokenOrThrow(): Promise<string> {

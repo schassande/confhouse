@@ -15,7 +15,9 @@ export type SponsorTicketActionOperation =
 export type TicketActionOperation =
   | SponsorTicketActionOperation
   | 'UPSERT_SPEAKER_TICKET'
-  | 'DELETE_SPEAKER_TICKET';
+  | 'DELETE_SPEAKER_TICKET'
+  | 'SYNC_SPEAKER_TICKETS'
+  | 'SYNC_SPEAKER_TICKET';
 
 /**
  * Fully authorized organizer request context reused by sponsor ticket actions.
