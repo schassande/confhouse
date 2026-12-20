@@ -273,6 +273,7 @@ Navigation:
 ### 15. Session Edit (`/conference/:conferenceId/sessions/:sessionId/edit`)
 Purpose:
 - Existing session edit form.
+- When a private feedback URL is available, a link below the form opens the session feedback in a new tab.
 
 Access:
 - Authenticated + valid conference context.
