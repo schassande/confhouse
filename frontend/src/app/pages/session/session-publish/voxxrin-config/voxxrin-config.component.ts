@@ -206,6 +206,7 @@ export class VoxxrinConfigComponent implements OnInit {
     const payload: Partial<VoxxrinConfig> = {
       conferenceId,
       baseUrl: this.clean(values.connectionBaseUrl),
+      appBaseUrl: this.clean(values.connectionAppBaseUrl),
       eventId: this.clean(values.connectionEventId),
       eventFamily: this.clean(values.eventFamily),
       timezone: this.clean(values.timezone) ?? 'UTC',
@@ -289,6 +290,7 @@ export class VoxxrinConfigComponent implements OnInit {
   private buildForm(config: VoxxrinConfig | null): FormGroup {
     return this.fb.group({
       connectionBaseUrl: [config?.baseUrl ?? ''],
+      connectionAppBaseUrl: [config?.appBaseUrl ?? ''],
       connectionEventId: [config?.eventId ?? ''],
       connectionSecretToken: [this.persistedSecretToken],
 

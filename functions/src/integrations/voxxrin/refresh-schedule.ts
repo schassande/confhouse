@@ -42,24 +42,26 @@ export const refreshVoxxrinSchedule = onRequest({ cors: true, timeoutSeconds: 60
     ensureRequesterIsOrganizer(conferenceData, conferenceId, requesterEmail, 'refreshVoxxrinSchedule');
 
     const generated = await generateVoxxrinDescriptorForConference(db, conferenceId, conferenceData);
-    const baseUrl = String(generated.voxxrinConfig?.baseUrl ?? '').trim().replace(/\/+$/g, '');
+    const apiBaseUrl = String(generated.voxxrinConfig?.baseUrl ?? '').trim().replace(/\/+$/g, '');
+    const appBaseUrl = String(generated.voxxrinConfig?.appBaseUrl ?? '').trim().replace(/\/+$/g, '');
     const eventId = String(generated.voxxrinConfig?.eventId ?? '').trim();
     const token = await loadVoxxrinSecretToken(db, conferenceId);
-    if (!baseUrl || !eventId || !token) {
+    if (!apiBaseUrl || !appBaseUrl || !eventId || !token) {
       throw new HttpError(
         400,
         'Incomplete Voxxrin configuration (missing baseUrl, eventId or token)',
         'refreshVoxxrinSchedule rejected: missing Voxxrin connection settings',
-        { conferenceId, hasBaseUrl: !!baseUrl, hasEventId: !!eventId, hasToken: !!token }
+        { conferenceId, hasBaseUrl: !!apiBaseUrl, hasAppBaseUrl: !!appBaseUrl, hasEventId: !!eventId, hasToken: !!token }
       );
     }
 
-    const refreshUrl = `https://${baseUrl}/api/crawlers/${encodeURIComponent(eventId)}/refreshScheduleRequest?token=${encodeURIComponent(token)}`;
+    const refreshUrl = `https://${apiBaseUrl}/api/crawlers/${encodeURIComponent(eventId)}/refreshScheduleRequest?token=${encodeURIComponent(token)}`;
     const voxxrinResponse = await callVoxxrinRefreshApi(refreshUrl);
     const feedbackSyncReport = await refreshVoxxrinFeedbackPrivateUrls({
       db,
       conferenceId,
-      baseUrl,
+      appBaseUrl,
+      apiBaseUrl,
       eventId,
       token,
     });

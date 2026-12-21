@@ -10,6 +10,7 @@ import {
   loadConference,
   ensureRequesterIsOrganizer,
 } from '../../conference/common';
+import { VoxxrinConfig } from '../../../../shared/src/model/voxxrin-config.model';
 
 type TimelineSlot = {
   dayId: string;
@@ -62,7 +63,7 @@ export interface VoxxrinDescriptorStorageResult {
 
 export interface GeneratedVoxxrinDescriptor {
   conferenceData: any;
-  voxxrinConfig: any;
+  voxxrinConfig: VoxxrinConfig;
   descriptor: any;
   payload: string;
   storageResult: VoxxrinDescriptorStorageResult;
@@ -143,7 +144,7 @@ export async function generateVoxxrinDescriptorForConference(
   preloadedConferenceData?: any
 ): Promise<GeneratedVoxxrinDescriptor> {
   const conferenceData = preloadedConferenceData ?? (await loadConference(db, conferenceId, 'generateVoxxrinEventDescriptor')).conferenceData;
-  const voxxrinConfig = await loadVoxxrinConfig(db, conferenceId);
+  const voxxrinConfig: VoxxrinConfig|null = await loadVoxxrinConfig(db, conferenceId);
   if (!voxxrinConfig) {
     throw new HttpError(
       400,
@@ -279,7 +280,7 @@ function applyCorsHeaders(req: any, res: any): void {
  * @param conferenceId Conference identifier.
  * @returns Promise resolved with the computed result.
  */
-async function loadVoxxrinConfig(db: admin.firestore.Firestore, conferenceId: string): Promise<any | null> {
+async function loadVoxxrinConfig(db: admin.firestore.Firestore, conferenceId: string): Promise<VoxxrinConfig | null> {
   const querySnap = await db
     .collection(FIRESTORE_COLLECTIONS.VOXXRIN_CONFIG)
     .where('conferenceId', '==', conferenceId)
@@ -287,12 +288,12 @@ async function loadVoxxrinConfig(db: admin.firestore.Firestore, conferenceId: st
     .get();
 
   if (!querySnap.empty) {
-    return querySnap.docs[0].data() as any;
+    return querySnap.docs[0].data() as VoxxrinConfig;
   }
 
   const byDocId = await db.collection(FIRESTORE_COLLECTIONS.VOXXRIN_CONFIG).doc(conferenceId).get();
   if (byDocId.exists) {
-    return byDocId.data() as any;
+    return byDocId.data() as VoxxrinConfig;
   }
 
   return null;

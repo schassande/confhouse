@@ -23,8 +23,10 @@ export interface RefreshVoxxrinFeedbackPrivateUrlsParams {
   db: admin.firestore.Firestore;
   /** Conference identifier. */
   conferenceId: string;
-  /** Voxxrin base URL. */
-  baseUrl: string;
+  /** Voxxrin API base URL. */
+  apiBaseUrl: string;
+  /** Voxxrin APP base URL. */
+  appBaseUrl: string;
   /** Voxxrin event id. */
   eventId: string;
   /** Voxxrin API secret token. */
@@ -49,80 +51,57 @@ export interface VoxxrinFeedbackPrivateUrlSyncReport {
  * Retrieves talksEditors from Voxxrin and updates `conference.feedback.privateUrl`
  * on conference sessions with Firestore batch writes.
  */
-export async function refreshVoxxrinFeedbackPrivateUrls(
-  params: RefreshVoxxrinFeedbackPrivateUrlsParams
-): Promise<VoxxrinFeedbackPrivateUrlSyncReport> {
+export async function refreshVoxxrinFeedbackPrivateUrls(params: RefreshVoxxrinFeedbackPrivateUrlsParams): Promise<VoxxrinFeedbackPrivateUrlSyncReport> {
   logger.info('refreshVoxxrinFeedbackPrivateUrls started', {
     conferenceId: params.conferenceId,
-    baseUrl: params.baseUrl,
+    apiBaseUrl: params.apiBaseUrl,
+    appBaseUrl: params.appBaseUrl,
     eventId: params.eventId,
   });
 
-  const talksEditorsUrl = buildTalksEditorsUrl(params.baseUrl, params.eventId, params.token);
-  const talksEditors = await callVoxxrinTalksEditorsApi(talksEditorsUrl);
+  const talksEditors = await callVoxxrinTalksEditorsApi(params.apiBaseUrl, params.appBaseUrl, params.eventId, params.token);
   logger.info('refreshVoxxrinFeedbackPrivateUrls talksEditors loaded', {
     conferenceId: params.conferenceId,
     talksEditorsReceived: talksEditors.length,
   });
 
   const report = await updateSessionFeedbackPrivateUrls(params.db, params.conferenceId, talksEditors);
-  logger.info('refreshVoxxrinFeedbackPrivateUrls completed', {
-    conferenceId: params.conferenceId,
-    ...report,
-  });
+  logger.info('refreshVoxxrinFeedbackPrivateUrls completed', {conferenceId: params.conferenceId, ...report });
   return report;
 }
 
-/**
- * Builds the Voxxrin talksEditors endpoint URL.
- */
-function buildTalksEditorsUrl(baseUrl: string, eventId: string, token: string): string {
-  return `https://${baseUrl}/api/events/${encodeURIComponent(eventId)}/talksEditors?token=${encodeURIComponent(token)}&baseUrl=${encodeURIComponent(baseUrl)}`;
-}
 
 /**
  * Calls Voxxrin talksEditors endpoint and validates the response format.
  */
-async function callVoxxrinTalksEditorsApi(url: string): Promise<VoxxrinTalkEditor[]> {
-  logger.info('refreshVoxxrinFeedbackPrivateUrls calling Voxxrin talksEditors API');
-
+async function callVoxxrinTalksEditorsApi(apiBaseUrl: string, appBaseUrl: string, eventId: string, token: string): Promise<VoxxrinTalkEditor[]> {
+  const url = `https://${apiBaseUrl}/api/events/${encodeURIComponent(eventId)}/talksEditors?token=${encodeURIComponent(token)}&baseUrl=${encodeURIComponent(appBaseUrl)}`;
+  logger.info('refreshVoxxrinFeedbackPrivateUrls calling Voxxrin talksEditors API', url);
   let response: Response;
   try {
     response = await fetch(url, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
       redirect: 'follow',
     });
   } catch (error: unknown) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new HttpError(
-      502,
-      `Failed to call Voxxrin API: ${detail}`,
+    throw new HttpError(502, `Failed to call Voxxrin API: ${detail}`,
       'refreshVoxxrinSchedule rejected: Voxxrin talksEditors API call failed'
     );
   }
 
   const rawBody = await response.text();
   const parsedBody = parseJsonOrText(rawBody);
-  logger.info('refreshVoxxrinFeedbackPrivateUrls Voxxrin talksEditors API response received', {
-    status: response.status,
-  });
+  logger.info('refreshVoxxrinFeedbackPrivateUrls Voxxrin talksEditors API response received', {status: response.status, body: parsedBody});
 
   if (!response.ok) {
-    throw new HttpError(
-      502,
-      `Voxxrin API error (${response.status})`,
+    throw new HttpError(502, `Voxxrin API error (${response.status})`,
       'refreshVoxxrinSchedule rejected: Voxxrin talksEditors API returned non-2xx',
       { status: response.status, body: parsedBody }
     );
-  }
-
-  if (!Array.isArray(parsedBody)) {
-    throw new HttpError(
-      502,
-      'Invalid Voxxrin API response format',
+  } else if (!Array.isArray(parsedBody)) {
+    throw new HttpError(502, 'Invalid Voxxrin API response format',
       'refreshVoxxrinSchedule rejected: invalid talksEditors response format'
     );
   }
@@ -160,20 +139,14 @@ async function updateSessionFeedbackPrivateUrls(
     const registrationUrl = String(editor?.registrationUrl ?? '').trim();
     if (!talkId || !registrationUrl) {
       unmatchedTalkEditors += 1;
-      logger.warn('refreshVoxxrinFeedbackPrivateUrls talksEditor ignored: missing talkId or registrationUrl', {
-        conferenceId,
-        talkId,
-      });
+      logger.warn('refreshVoxxrinFeedbackPrivateUrls talksEditor ignored: missing talkId or registrationUrl', {conferenceId, talkId});
       return;
     }
 
     const matchedSessionDoc = docBySessionId.get(talkId);
     if (!matchedSessionDoc) {
       unmatchedTalkEditors += 1;
-      logger.warn('refreshVoxxrinFeedbackPrivateUrls talksEditor ignored: no matching session', {
-        conferenceId,
-        talkId,
-      });
+      logger.warn('refreshVoxxrinFeedbackPrivateUrls talksEditor ignored: no matching session', {conferenceId,talkId,});
       return;
     }
 
@@ -185,28 +158,18 @@ async function updateSessionFeedbackPrivateUrls(
     const sessionId = String((docSnap.data() as { id?: unknown })?.id ?? '').trim() || docSnap.id;
     const nextPrivateUrl = privateUrlByDocId.get(docSnap.id);
     if (!nextPrivateUrl) {
-      logger.info('refreshVoxxrinFeedbackPrivateUrls session skipped: no talksEditor match', {
-        conferenceId,
-        sessionId,
-      });
+      logger.info('refreshVoxxrinFeedbackPrivateUrls session skipped: no talksEditor match', {conferenceId,sessionId});
       return;
     }
 
     const currentPrivateUrl = String(docSnap.get('conference.feedback.privateUrl') ?? '').trim();
     const hasFeedbackObject = !!docSnap.get('conference.feedback');
     if (currentPrivateUrl === nextPrivateUrl && hasFeedbackObject) {
-      logger.info('refreshVoxxrinFeedbackPrivateUrls session skipped: already up to date', {
-        conferenceId,
-        sessionId,
-      });
+      logger.info('refreshVoxxrinFeedbackPrivateUrls session skipped: already up to date', {conferenceId, sessionId});
       return;
     }
 
-    logger.info('refreshVoxxrinFeedbackPrivateUrls session queued for update', {
-      conferenceId,
-      sessionId,
-      feedbackMissing: !hasFeedbackObject,
-    });
+    logger.info('refreshVoxxrinFeedbackPrivateUrls session queued for update', {conferenceId,sessionId,feedbackMissing: !hasFeedbackObject});
     docsToUpdate.push(docSnap);
   });
 
@@ -226,27 +189,13 @@ async function updateSessionFeedbackPrivateUrls(
       const sessionId = String((docSnap.data() as { id?: unknown })?.id ?? '').trim() || docSnap.id;
 
       if (!feedbackData || typeof feedbackData !== 'object') {
-        logger.info('refreshVoxxrinFeedbackPrivateUrls updating session: initializing feedback object', {
-          conferenceId,
-          sessionId,
-        });
-        batch.update(docRef, {
-          'conference.feedback': {
-            publicUrl: '',
-            detail: [],
-            privateUrl,
-          },
-        });
+        logger.info('refreshVoxxrinFeedbackPrivateUrls updating session: initializing feedback object', {conferenceId,sessionId});
+        batch.update(docRef, { 'conference.feedback': { publicUrl: '', detail: [], privateUrl} });
         return;
       }
 
-      logger.info('refreshVoxxrinFeedbackPrivateUrls updating session: setting privateUrl', {
-        conferenceId,
-        sessionId,
-      });
-      batch.update(docRef, {
-        'conference.feedback.privateUrl': privateUrl,
-      });
+      logger.info('refreshVoxxrinFeedbackPrivateUrls updating session: setting privateUrl', {conferenceId, sessionId});
+      batch.update(docRef, {'conference.feedback.privateUrl': privateUrl});
     });
 
     await batch.commit();

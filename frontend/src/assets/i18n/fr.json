@@ -664,7 +664,8 @@
           "RECORDING": "Enregistrement"
         },
         "EVENT_FAMILY": "Famille d'événement",
-        "BASE_URL": "Base URL",
+        "BASE_URL": "URL de base de l’API",
+        "APP_BASE_URL": "URL de base de l’application",
         "EVENT_ID": "Event ID",
         "SECRET_TOKEN": "Secret token",
         "TIMEZONE": "Fuseau horaire",

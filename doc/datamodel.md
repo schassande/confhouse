@@ -321,6 +321,7 @@ Per-conference integration settings for Conference Hall import, including `sessi
 
 ### VoxxrinConfig (`voxxrin-config`)
 Per-conference publication settings used to generate/export Voxxrin-compatible event data. It complements conference/session/allocation data and should not duplicate them.
+In the connection section of the Voxxrin configuration screen, organizers can edit the API base URL (`baseUrl`) followed by the optional application base URL (`appBaseUrl`).
 
 ### ConferenceSecret (`conferenceSecret`)
 Per-conference secret store (token-like values), keyed by `secretName` and linked by `conferenceId`.

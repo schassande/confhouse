@@ -12,6 +12,8 @@ export interface VoxxrinConfig extends PersistentData {
 
   /** Voxxrin API base URL (for example api-demo.voxxr.in) */
   baseUrl?: string;
+  /** Voxxrin application base URL (for example app.voxxr.in) */
+  appBaseUrl?: string;
 
   /** Voxxrin event identifier */
   eventId?: string;
