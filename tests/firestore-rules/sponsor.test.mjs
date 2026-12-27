@@ -46,6 +46,15 @@ describe('sponsor rules', () => {
     }));
   });
 
+  test('a sponsor admin can save the full document as the sponsor application page does', async () => {
+    await seedConferences(env());
+    await seed(env(), { 'sponsor/s1': sponsorDoc({ status: 'CONFIRMED', boothName: 'A1', acceptedNumber: 2 }) });
+    const db = asUser(env(), 'sa', 'admin@acme.test');
+    await assertSucceeds(db.doc('sponsor/s1').set(
+      sponsorDoc({ status: 'CONFIRMED', boothName: 'A1', acceptedNumber: 2, name: 'Acme Corp', lastUpdated: '2' })
+    ));
+  });
+
   test('a sponsor admin can move a potential sponsor to candidate', async () => {
     await seedConferences(env());
     await seed(env(), { 'sponsor/s1': sponsorDoc({ status: 'POTENTIAL' }) });

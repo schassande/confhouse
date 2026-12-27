@@ -318,6 +318,16 @@ Rules:
 - administrator emails are persisted trimmed and in lowercase so sponsor lookup is case-insensitive in practice
 - sponsor lookup for sponsor users relies on `conferenceId` and `adminEmails`
 
+Client write rules (`firestore.rules`):
+
+- only a user already listed in the stored `adminEmails` can update the sponsor as sponsor administrator; adding oneself to `adminEmails` of another sponsor is refused
+- a sponsor administrator can only change the self-service fields: `name`, `description`, `website`, `logo`, `communicationLanguage`, `purchaseOrder`, `address`, `boothWishes`, `boothWishesDate`, `adminEmails`, `lastUpdated`
+- `sponsorTypeId` can be changed by a sponsor administrator only while the sponsor is `POTENTIAL` or `CANDIDATE`, and the only status change allowed is `POTENTIAL` to `CANDIDATE`
+- `statusDate`, `registrationDate`, `paymentStatusDate`, `allTicketsCreated`, `participantTicketIds` (`[]`) and `boothName` (`''`) can only be initialized when missing
+- `paymentStatus`, `acceptedNumber`, `boothName`, `participantTicketIds`, `businessEvents`, `documents`, `logistics` and ticket email timestamps stay under organizer or Cloud Functions control
+- a self-service application must be created `CANDIDATE` / `PENDING`, by one of its `adminEmails`, without tickets, booth, acceptance number, documents nor business events
+- an organizer cannot move a sponsor to another conference
+
 ## Sponsor Tickets
 
 Sponsor ticket slots are stored in `Sponsor.participantTicketIds`.

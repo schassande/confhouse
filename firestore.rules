@@ -176,22 +176,61 @@ service cloud.firestore {
       allow read;
     }
 
+    // A sponsor candidate created by its own admin starts without any organizer-managed state.
+    function isValidSponsorSelfApplication() {
+      let data = request.resource.data;
+      return isVerifiedUser()
+        && data.adminEmails is list
+        && request.auth.token.email in data.adminEmails
+        && data.status == 'CANDIDATE'
+        && data.paymentStatus == 'PENDING'
+        && data.get('participantTicketIds', []).size() == 0
+        && data.get('boothName', '') == ''
+        && !data.keys().hasAny(['acceptedNumber', 'businessEvents', 'documents', 'logistics', 'ticketOpenedEmailSentAt', 'ticketReminderEmailSentAt']);
+    }
+
+    // The field is unchanged, or added with its default value when it was missing.
+    function sponsorFieldUnchangedOrDefaulted(changed, field, defaultValue) {
+      return !changed.hasAny([field])
+        || (!resource.data.keys().hasAny([field]) && request.resource.data[field] == defaultValue);
+    }
+
+    // The field is unchanged, or set when it was missing.
+    function sponsorFieldUnchangedOrInitialized(changed, field) {
+      return !changed.hasAny([field]) || !resource.data.keys().hasAny([field]);
+    }
+
+    // Self-service update by a sponsor admin listed in the stored sponsor: status, payment, booth, tickets,
+    // documents and events stay under organizer (or Cloud Functions) control.
+    function isValidSponsorSelfServiceUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let selfServiceStatuses = ['POTENTIAL', 'CANDIDATE'];
+      return isVerifiedUser()
+        && resource.data.adminEmails is list
+        && request.auth.token.email in resource.data.adminEmails
+        && request.resource.data.adminEmails is list
+        && changed.hasOnly([
+          'name', 'description', 'sponsorTypeId', 'communicationLanguage', 'purchaseOrder', 'address', 'logo',
+          'website', 'boothWishes', 'boothWishesDate', 'adminEmails', 'lastUpdated', 'status', 'statusDate',
+          'registrationDate', 'paymentStatusDate', 'allTicketsCreated', 'participantTicketIds', 'boothName'
+        ])
+        && (!changed.hasAny(['sponsorTypeId']) || resource.data.status in selfServiceStatuses)
+        && (!changed.hasAny(['status'])
+          || (resource.data.status in selfServiceStatuses && request.resource.data.status == 'CANDIDATE'))
+        && (changed.hasAny(['status']) || sponsorFieldUnchangedOrInitialized(changed, 'statusDate'))
+        && sponsorFieldUnchangedOrInitialized(changed, 'registrationDate')
+        && sponsorFieldUnchangedOrInitialized(changed, 'paymentStatusDate')
+        && sponsorFieldUnchangedOrInitialized(changed, 'allTicketsCreated')
+        && sponsorFieldUnchangedOrDefaulted(changed, 'participantTicketIds', [])
+        && sponsorFieldUnchangedOrDefaulted(changed, 'boothName', '');
+    }
+
     match /sponsor/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
-        || (
-          isVerifiedUser()
-          && request.resource.data.adminEmails is list
-          && request.auth.token.email in request.resource.data.adminEmails
-          && request.resource.data.status == 'CANDIDATE'
-          && request.resource.data.paymentStatus == 'PENDING'
-        );
-      allow update: if isConferenceOrganizer(resource.data.conferenceId)
-        || (
-          isVerifiedUser()
-          && request.resource.data.adminEmails is list
-          && request.auth.token.email in request.resource.data.adminEmails
-          && request.resource.data.conferenceId == resource.data.conferenceId
-        );
+        || isValidSponsorSelfApplication();
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          && request.resource.data.conferenceId == resource.data.conferenceId)
+        || isValidSponsorSelfServiceUpdate();
       allow delete: if isConferenceOrganizer(resource.data.conferenceId);
       allow read;
     }
