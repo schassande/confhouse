@@ -137,6 +137,11 @@
         </div>
       </div>
 
+      <div class="form-field">
+        <label for="langs">{{ 'SESSION.EDIT.LANGUAGES' | translate }}</label>
+        <input id="langs" pInputText type="text" formControlName="langs" placeholder="FR, EN" />
+      </div>
+
       @if (!createMode()) {
       <div class="form-field allocation-field">
         <label>{{ 'SESSION.EDIT.ALLOCATED_SLOT' | translate }}</label>

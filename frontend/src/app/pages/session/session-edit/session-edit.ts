@@ -125,6 +125,7 @@ export class SessionEdit implements OnInit {
   readonly form = this.fb.group({
     title: ['', [Validators.required]],
     abstract: [''],
+    langs: [''],
     speaker1: [null as SpeakerOption | null],
     speaker2: [null as SpeakerOption | null],
     speaker3: [null as SpeakerOption | null],
@@ -287,6 +288,7 @@ export class SessionEdit implements OnInit {
       sessionTypeId: raw.sessionTypeId ?? '',
       trackId: raw.trackId ?? '',
       level: (raw.level as SessionLevel) ?? initial.conference.level,
+      langs: (raw.langs ?? '').split(',').map((code) => code.trim().toUpperCase()).filter(Boolean),
       status: (this.selectedStatus() || initial.conference.status) as SessionStatus,
     };
 
@@ -423,6 +425,7 @@ export class SessionEdit implements OnInit {
   }
 
   private populateForm(session: Session): void {
+    this.form.controls.langs.setValue((session.conference?.langs ?? []).join(', '));
     this.selectedStatus.set((session.conference?.status ?? '') as SessionStatus | '');
     forkJoin({
       speaker1: this.loadSpeaker(session.speaker1Id),

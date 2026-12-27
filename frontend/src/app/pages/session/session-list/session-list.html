@@ -54,6 +54,17 @@
           [placeholder]="(statusFilterPlaceholder$ | async) ?? ''"
           class="header-control"
         ></p-multiselect>
+
+        <p-multiselect
+          [options]="languageOptions()"
+          [ngModel]="selectedLanguages()"
+          (ngModelChange)="selectedLanguages.set($event)"
+          display="chip"
+          [showToggleAll]="false"
+          [placeholder]="'SESSION.LIST.FILTER_LANGUAGE' | translate"
+          [ariaLabel]="'SESSION.LIST.FILTER_LANGUAGE' | translate"
+          class="header-control"
+        />
       </div>
 
       <div class="toolbar-row search-sort-row">

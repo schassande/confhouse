@@ -251,6 +251,7 @@ Navigation:
 ### 13. Sessions List (`/conference/:conferenceId/sessions`)
 Purpose:
 - Conference session list.
+- The language filter lists the codes used by this conference’s sessions. A session matches if any of its languages is selected. Clearing the selection includes sessions without a language again. The filter combines with search and the other filters.
 - Entry point for session creation/editing.
 
 Access:
@@ -263,6 +264,7 @@ Navigation:
 ### 14. Session Create (`/conference/:conferenceId/sessions/create`)
 Purpose:
 - Session creation form.
+- Enter optional language codes separated by commas (e.g. `FR, EN`), with the primary language first.
 
 Access:
 - Authenticated + valid conference context.
@@ -273,6 +275,7 @@ Navigation:
 ### 15. Session Edit (`/conference/:conferenceId/sessions/:sessionId/edit`)
 Purpose:
 - Existing session edit form.
+- The language field shows the saved codes in order. Edit, reorder or clear them, then save.
 - When a private feedback URL is available, a link below the form opens the session feedback in a new tab.
 
 Access:

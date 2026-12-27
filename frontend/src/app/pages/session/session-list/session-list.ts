@@ -21,6 +21,8 @@ import { TagModule } from 'primeng/tag';
 
 interface SessionForView {
   session: Session;
+  /** Normalized language codes used by the language filter. */
+  languages: string[];
   speakerNames: string[];
   sessionTypeName: string;
   sessionTypeColor: string;
@@ -68,6 +70,7 @@ export class SessionList implements OnInit {
   readonly selectedStatuses = signal<SessionStatus[]>([]);
   readonly selectedSessionTypeIds = signal<string[]>([]);
   readonly selectedTrackIds = signal<string[]>([]);
+  readonly selectedLanguages = signal<string[]>([]);
   readonly sortBy = signal<'name' | 'statusSubmitDate'>('name');
   readonly conferenceName = computed(() => {
     const conference = this.conference();
@@ -164,6 +167,7 @@ export class SessionList implements OnInit {
 
       return {
         session,
+        languages: (session.conference?.langs ?? []).map((code) => code.trim().toUpperCase()).filter(Boolean),
         speakerNames: speakers,
         sessionTypeName,
         sessionTypeColor,
@@ -175,11 +179,16 @@ export class SessionList implements OnInit {
     });
   });
 
+  readonly languageOptions = computed(() =>
+    [...new Set(this.sessionsForView().flatMap((item) => item.languages))].sort()
+  );
+
   readonly filteredSortedSessions = computed<SessionForView[]>(() => {
     let values = [...this.sessionsForView()];
     const statuses = this.selectedStatuses();
     const typeIds = this.selectedSessionTypeIds();
     const trackIds = this.selectedTrackIds();
+    const languages = this.selectedLanguages();
     const words = this.searchText()
       .toLowerCase()
       .split(/\s+/)
@@ -202,6 +211,10 @@ export class SessionList implements OnInit {
       values = values.filter((value) =>
         trackIds.includes(value.session.conference?.trackId ?? '')
       );
+    }
+
+    if (languages.length > 0) {
+      values = values.filter((item) => item.languages.some((code) => languages.includes(code)));
     }
 
     if (words.length > 0) {
