@@ -126,6 +126,22 @@ export async function getRequesterEmailFromAuthorization(
   conferenceId: string,
   operationName: string
 ): Promise<string> {
+  return (await getRequesterFromAuthorization(authorizationHeader, conferenceId, operationName)).email;
+}
+
+/**
+ * Verifies Firebase ID token from Authorization header and returns the caller uid and verified email.
+ * Throws HttpError(401) when token is missing/invalid or email is missing, HttpError(403) when the email is not verified.
+ * @param authorizationHeader `Authorization` header value.
+ * @param conferenceId Conference identifier, for logs.
+ * @param operationName Operation name used in error messages and logs.
+ * @returns Caller uid and lower-cased verified email.
+ */
+export async function getRequesterFromAuthorization(
+  authorizationHeader: unknown,
+  conferenceId: string,
+  operationName: string
+): Promise<{ uid: string; email: string }> {
   const authHeader = String(authorizationHeader ?? '');
   const idToken = extractBearerToken(authHeader);
   if (!idToken) {
@@ -148,7 +164,10 @@ export async function getRequesterEmailFromAuthorization(
       { conferenceId }
     );
   }
-  return requesterEmailFromDecodedToken(decodedToken, conferenceId, operationName);
+  return {
+    uid: decodedToken.uid,
+    email: requesterEmailFromDecodedToken(decodedToken, conferenceId, operationName),
+  };
 }
 
 /**
