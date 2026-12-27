@@ -8,3 +8,6 @@ functions/.vscode
 
 firebase-debug.log
 *-debug.log
+
+# Local scratch scripts
+tmp-*
