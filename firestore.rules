@@ -87,7 +87,9 @@ service cloud.firestore {
     }
 
     match /person/{document=**} {
-      allow read;
+      // Signed-in users only (emails are personal data); unverified users included because the
+      // sign-up flow reloads the existing person by email right after account creation.
+      allow read: if request.auth != null;
       allow create: if isVerifiedUser()
         && request.auth.token.email == request.resource.data.email
         && request.resource.data.get('isPlatformAdmin', false) == false;
@@ -197,6 +199,13 @@ service cloud.firestore {
       allow delete: if isSessionOrganizer(resource.data)
         || (isDraftSession(resource.data) && isSessionSpeaker(resource.data));
       allow read;
+    }
+    // Private Voxxrin feedback URLs grant talk editor rights: readable by the session speakers and
+    // the conference organizers only, written by Cloud Functions only.
+    match /session-private-feedback/{sessionId} {
+      allow read: if isConferenceOrganizer(resource.data.conferenceId)
+        || isSessionSpeaker(get(/databases/$(database)/documents/session/$(sessionId)).data);
+      allow write: if false;
     }
     match /session-allocation/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);

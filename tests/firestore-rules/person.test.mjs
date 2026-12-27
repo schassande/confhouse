@@ -77,3 +77,17 @@ describe('person rules', () => {
     await assertFails(db.doc('person/owner').update({ firstName: 'New' }));
   });
 });
+
+describe('person read rules', () => {
+  test('an anonymous visitor cannot read persons', async () => {
+    await seedPersons();
+    const db = env().unauthenticatedContext().firestore();
+    await assertFails(db.doc('person/owner').get());
+  });
+
+  test('a signed-in user can read persons, even before email verification', async () => {
+    await seedPersons();
+    const db = asUser(env(), 'newcomer', 'newcomer@test.dev', false);
+    await assertSucceeds(db.doc('person/owner').get());
+  });
+});

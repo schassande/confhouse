@@ -380,7 +380,7 @@ Example:
 
 ## Limitations and Points of Attention
 
-- reads on some Firestore collections remain broadly public by design in the current rules
+- reads on some Firestore collections remain broadly public by design in the current rules (`conference`, `session`, `sponsor`, `activity`, `session-allocation`, `slot-type`, `platform-config`); `person` is readable by signed-in users only, including unverified ones because the sign-up flow reloads an existing person by email right after account creation
 - verification email resend depends on a temporary `idToken` stored in session storage
 - if Firebase email template configuration is not aligned with `/verify-email`, the dedicated page will not be used
 - verification logic relies on `user.emailVerified` and `request.auth.token.email_verified`, in line with Firebase

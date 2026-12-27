@@ -16,6 +16,7 @@ Main collections:
 - `person`
 - `person_emails` (technical uniqueness index)
 - `session`
+- `session-private-feedback`
 - `conference-speaker`
 - `session-allocation`
 - `activity`
@@ -386,6 +387,10 @@ Technical uniqueness index for normalized email addresses. Document ID is lowerc
 
 ### Session (`session`)
 Talk proposal/session entity. It references up to three speakers (`speaker1Id..speaker3Id`) and carries conference-specific projection under `conference` (`conferenceId`, status, `sessionTypeId`, `trackId`, review data, etc.).
+
+### SessionPrivateFeedback (`session-private-feedback`)
+Private Voxxrin feedback URL of one session (`SessionPrivateFeedback`): document id = session id, fields `conferenceId`, `sessionId`, `privateUrl`, `lastUpdated`.
+Design decision: the URL grants talk editor rights on Voxxrin, so it is kept out of the publicly readable `session` document. Only the session speakers and the conference organizers can read it; only Cloud Functions write it.
 
 ### ConferenceSpeaker (`conference-speaker`)
 Conference-scoped speaker projection. Links one `personId` to one `conferenceId`, tracks accepted session IDs, and stores unavailable slot IDs.
