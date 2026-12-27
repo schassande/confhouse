@@ -68,13 +68,27 @@ service cloud.firestore {
         && isOrganizerOfAnySubmittedConferenceIds(resource.data.speaker.submittedConferenceIds);
     }
 
+    // Fields of a person that only a platform admin may change from a client.
+    function personChangesPrivilegedFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'isPlatformAdmin']);
+    }
+
+    // Identity fields of a person owning an account: changing them would redirect the account.
+    function personChangesAccountIdentity() {
+      return resource.data.get('hasAccount', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny(['email', 'hasAccount']);
+    }
+
     match /person/{document=**} {
-      allow read; 
+      allow read;
       allow create: if isVerifiedUser()
-        && request.auth.token.email == request.resource.data.email;
-      allow update: if isVerifiedUser()
-        && (request.auth.token.email == resource.data.email
-          || canOrganizerEditPersonFromExistingSubmissions());
+        && request.auth.token.email == request.resource.data.email
+        && request.resource.data.get('isPlatformAdmin', false) == false;
+      allow update: if isPlatformAdmin()
+        || (isVerifiedUser()
+          && !personChangesPrivilegedFields()
+          && (request.auth.token.email == resource.data.email
+            || (canOrganizerEditPersonFromExistingSubmissions() && !personChangesAccountIdentity())));
       allow delete: if isVerifiedUser()
       	&& request.auth.token.email == resource.data.email;
     }

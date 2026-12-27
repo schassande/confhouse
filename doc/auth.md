@@ -99,6 +99,13 @@ Current rules:
 - during `email/password` sign-up, the Firebase UID becomes the `Person` ID
 - on the first OAuth login, a `Person` is created from the Firebase `User`
 
+Client writes on `person` (see `firestore.rules`):
+
+- `id` and `isPlatformAdmin` can only be changed by a platform admin; a client cannot create a person flagged `isPlatformAdmin`
+- a platform admin can update any field of any person
+- the owner (token email equal to `Person.email`) can update the other fields of their profile
+- an organizer of a conference listed in `speaker.submittedConferenceIds` can edit the speaker profile, but not `email` nor `hasAccount` when the person owns an account (`hasAccount == true`), so an organizer cannot redirect an existing account
+
 ## Conference speaker account administration
 
 The `conference-speaker` edit page exposes Firebase account information in the
