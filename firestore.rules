@@ -37,6 +37,13 @@ service cloud.firestore {
         && get(personPath).data.isPlatformAdmin == true;
     }
 
+    // Organizer update of a conference-scoped document that keeps it in the same conference:
+    // moving a document would leak or inject data (secrets, configs, speakers) across conferences.
+    function isOrganizerKeepingConference() {
+      return isConferenceOrganizer(resource.data.conferenceId)
+        && request.resource.data.conferenceId == resource.data.conferenceId;
+    }
+
     function onlyPlatformAdminCanCreateConferenceEnabled() {
       let configPath = /databases/$(database)/documents/platform-config/PlatformConfig;
       return exists(configPath)
@@ -133,16 +140,19 @@ service cloud.firestore {
     }
     match /conferenceSecret/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /conference-hall-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /conference-speaker/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
       allow read: if isConferenceOrganizer(resource.data.conferenceId) || isSamePerson(resource.data.personId);
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
     }
     match /conference-dashboard/{dashboardId} {
       allow read: if isConferenceOrganizer(resource.data.conferenceId);
@@ -167,12 +177,14 @@ service cloud.firestore {
     match /session-allocation/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
       allow read: if true;
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
     }
 
     match /activity/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
       allow read;
     }
 
@@ -238,14 +250,20 @@ service cloud.firestore {
     match /activity-participation/{document=**} {
 		  allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
         || isSamePerson(request.resource.data.personId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId)
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId)
         || isSamePerson(resource.data.personId);
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          || isSamePerson(resource.data.personId))
+        && request.resource.data.conferenceId == resource.data.conferenceId;
     }
     match /activityParticipation/{document=**} {
 		  allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
         || isSamePerson(request.resource.data.personId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId)
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId)
         || isSamePerson(resource.data.personId);
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          || isSamePerson(resource.data.personId))
+        && request.resource.data.conferenceId == resource.data.conferenceId;
     }
     match /slot-type/{document=**} {
       allow read;
@@ -253,11 +271,13 @@ service cloud.firestore {
     }
     match /voxxrin-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /billetweb-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /participantBilletWebTicket/{document=**} {
       allow read: if isConferenceOrganizer(resource.data.conferenceId)

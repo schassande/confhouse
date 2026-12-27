@@ -358,6 +358,8 @@ Consequence:
 
 - a signed-in but unverified user cannot perform these writes even if a Firebase session technically exists
 
+Conference scoping: on every collection scoped by a top-level `conferenceId` (`conferenceSecret`, `conference-hall-config`, `conference-speaker`, `session-allocation`, `activity`, `activityParticipation`, `voxxrin-config`, `billetweb-config`, `sponsor`), an update must keep the same `conferenceId`. Otherwise an organizer of one conference could move a document into another conference, for example a `billetweb-config` pointing to their own server, and receive the other conference secrets.
+
 Cloud Functions apply the same rule: `getRequesterEmailFromAuthorization` (`functions/src/conference/common.ts`), used by every authenticated HTTP function, rejects a token whose `email_verified` claim is not `true` with `403`. Without it, signing up with an unowned organizer email (listed in `organizerEmails` or matching `organizerEmailDomain`) would grant organizer endpoints immediately. The only exception is the sign-up branch of `createPerson`, called right after account creation, before verification.
 
 ## Expected Firebase Configuration
