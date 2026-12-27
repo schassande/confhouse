@@ -353,6 +353,8 @@ Consequence:
 
 - a signed-in but unverified user cannot perform these writes even if a Firebase session technically exists
 
+Cloud Functions apply the same rule: `getRequesterEmailFromAuthorization` (`functions/src/conference/common.ts`), used by every authenticated HTTP function, rejects a token whose `email_verified` claim is not `true` with `403`. Without it, signing up with an unowned organizer email (listed in `organizerEmails` or matching `organizerEmailDomain`) would grant organizer endpoints immediately. The only exception is the sign-up branch of `createPerson`, called right after account creation, before verification.
+
 ## Expected Firebase Configuration
 
 For the flow to work correctly, Firebase must be configured with a custom email action page.

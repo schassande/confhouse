@@ -119,7 +119,7 @@ export function extractBearerToken(header: string): string {
 
 /**
  * Verifies Firebase ID token from Authorization header and returns caller email.
- * Throws HttpError(401) when token is missing/invalid or email is missing.
+ * Throws HttpError(401) when token is missing/invalid or email is missing, HttpError(403) when the email is not verified.
  */
 export async function getRequesterEmailFromAuthorization(
   authorizationHeader: unknown,
@@ -137,7 +137,34 @@ export async function getRequesterEmailFromAuthorization(
     );
   }
 
-  const decodedToken = await admin.auth().verifyIdToken(idToken);
+  let decodedToken: admin.auth.DecodedIdToken;
+  try {
+    decodedToken = await admin.auth().verifyIdToken(idToken);
+  } catch {
+    throw new HttpError(
+      401,
+      'Unauthorized: invalid token',
+      `${operationName} rejected: invalid token`,
+      { conferenceId }
+    );
+  }
+  return requesterEmailFromDecodedToken(decodedToken, conferenceId, operationName);
+}
+
+/**
+ * Extracts the caller email from a decoded ID token, mirroring the `isVerifiedUser()` Firestore rule:
+ * only a verified email is trusted, otherwise anyone could sign up with an organizer email they do not own.
+ * Throws HttpError(401) when the token has no email, HttpError(403) when the email is not verified.
+ * @param decodedToken Decoded Firebase ID token claims.
+ * @param conferenceId Conference identifier, for logs.
+ * @param operationName Operation name used in error messages and logs.
+ * @returns Lower-cased verified email.
+ */
+export function requesterEmailFromDecodedToken(
+  decodedToken: { uid: string; email?: string; email_verified?: boolean },
+  conferenceId: string,
+  operationName: string
+): string {
   const requesterEmail = String(decodedToken?.email ?? '').trim().toLowerCase();
   if (!requesterEmail) {
     throw new HttpError(
@@ -145,6 +172,14 @@ export async function getRequesterEmailFromAuthorization(
       'Unauthorized: email missing in token',
       `${operationName} rejected: token has no email`,
       { conferenceId, uid: decodedToken?.uid ?? '' }
+    );
+  }
+  if (decodedToken.email_verified !== true) {
+    throw new HttpError(
+      403,
+      'Forbidden: email not verified',
+      `${operationName} rejected: email not verified`,
+      { conferenceId, uid: decodedToken.uid }
     );
   }
   return requesterEmail;
