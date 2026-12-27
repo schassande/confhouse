@@ -233,7 +233,6 @@ export const duplicateConference = onRequest({ cors: true, timeoutSeconds: 120 }
     res.status(500).send({
       error: 'Conference duplication failed',
       code: 'CONFERENCE_DUPLICATE_ERROR',
-      detail: message,
     });
   }
 });

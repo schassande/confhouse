@@ -70,6 +70,12 @@ Both applications therefore compile against the same TypeScript sources directly
 - keep UI-only helpers or view-models outside `shared` unless they are intentionally cross-runtime
 - after changing a shared model, verify both `frontend` and `functions` still compile
 
+### Functions logging and error responses
+
+- unexpected failures return a generic `500` body (`error`, optional `code`) without the internal exception message; the message is logged server-side only. Business failures keep their explicit `HttpError` message and status
+- never log raw Billetweb or Voxxrin URLs: credentials travel in the query string, use `redactUrlSecrets` (`functions/src/common/log-redaction.ts`)
+- never log request or response bodies of external APIs, ticket documents, mail payloads or attachments: log ids, counts and statuses
+
 ## Local development
 
 ### Backend (Cloud Functions)

@@ -2,6 +2,7 @@ import { admin } from '../../common/firebase-admin';
 import { FIRESTORE_COLLECTIONS } from '../../common/firestore-collections';
 import * as logger from 'firebase-functions/logger';
 import { HttpError } from '../../conference/common';
+import { redactUrlSecrets } from '../../common/log-redaction';
 
 const FIRESTORE_BATCH_LIMIT = 450;
 
@@ -76,7 +77,7 @@ export async function refreshVoxxrinFeedbackPrivateUrls(params: RefreshVoxxrinFe
  */
 async function callVoxxrinTalksEditorsApi(apiBaseUrl: string, appBaseUrl: string, eventId: string, token: string): Promise<VoxxrinTalkEditor[]> {
   const url = `https://${apiBaseUrl}/api/events/${encodeURIComponent(eventId)}/talksEditors?token=${encodeURIComponent(token)}&baseUrl=${encodeURIComponent(appBaseUrl)}`;
-  logger.info('refreshVoxxrinFeedbackPrivateUrls calling Voxxrin talksEditors API', url);
+  logger.info('refreshVoxxrinFeedbackPrivateUrls calling Voxxrin talksEditors API', { url: redactUrlSecrets(url) });
   let response: Response;
   try {
     response = await fetch(url, {
@@ -93,7 +94,10 @@ async function callVoxxrinTalksEditorsApi(apiBaseUrl: string, appBaseUrl: string
 
   const rawBody = await response.text();
   const parsedBody = parseJsonOrText(rawBody);
-  logger.info('refreshVoxxrinFeedbackPrivateUrls Voxxrin talksEditors API response received', {status: response.status, body: parsedBody});
+  logger.info('refreshVoxxrinFeedbackPrivateUrls Voxxrin talksEditors API response received', {
+    status: response.status,
+    editorCount: Array.isArray(parsedBody) ? parsedBody.length : undefined,
+  });
 
   if (!response.ok) {
     throw new HttpError(502, `Voxxrin API error (${response.status})`,

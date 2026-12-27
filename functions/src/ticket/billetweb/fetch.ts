@@ -106,7 +106,6 @@ export const fetchBilletweb = onRequest({ cors: true, timeoutSeconds: 60 }, asyn
     res.status(500).send({
       error: 'Billetweb API call failed',
       code: 'BILLETWEB_API_ERROR',
-      detail: message,
     });
   }
 });

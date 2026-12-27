@@ -720,7 +720,6 @@ async function handleSponsorDocumentDownload(
     res.status(500).send({
       error: 'Sponsor document download failed',
       code: 'SPONSOR_DOCUMENT_DOWNLOAD_ERROR',
-      detail: message,
     });
   }
 }
@@ -813,22 +812,15 @@ async function sendSponsorNotificationEmail(
   let sendResult;
   try {
     sendResult = await mailService.sendTransactionalEmail(payload);
-    if (options.messageType === 'SPONSOR_INVOICE') {
-      logger.info('sponsor invoice Mailjet response received', {
-        conferenceId: context.conferenceId,
-        sponsorId: context.sponsorId,
-        mailHistoryId,
-        templateId: payload.templateId,
-        attachmentCount: attachments?.length ?? 0,
-        ok: sendResult.ok,
-        messageId: sendResult.ok ? sendResult.messageId : undefined,
-        error: sendResult.ok ? undefined : sendResult.error,
-        rawResponse: sendResult.raw,
-      });
-    }
   } catch (error: unknown) {
-    console.error(error, payload);
     const message = error instanceof Error ? error.message : 'unknown error';
+    logger.error('sponsor email sending failed', {
+      conferenceId: context.conferenceId,
+      sponsorId: context.sponsorId,
+      mailHistoryId,
+      messageType: options.messageType,
+      message,
+    });
     await updateMailHistoryRecord(context.db, mailHistoryId, {
       status: 'FAILED',
       error: message,
@@ -947,7 +939,6 @@ async function handleSponsorAction(
     res.status(500).send({
       error: 'Sponsor action failed',
       code: 'SPONSOR_ACTION_ERROR',
-      detail: message,
     });
   }
 }

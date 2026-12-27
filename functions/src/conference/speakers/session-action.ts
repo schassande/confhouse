@@ -157,7 +157,6 @@ export const speakerSessionAction = onRequest({ cors: true, timeoutSeconds: 120 
     res.status(500).send({
       error: 'Speaker session action failed',
       code: 'SPEAKER_SESSION_ACTION_ERROR',
-      detail: message,
     });
   }
 });

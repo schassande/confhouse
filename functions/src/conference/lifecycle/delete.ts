@@ -111,7 +111,6 @@ export const deleteConference = onRequest({ cors: true, timeoutSeconds: 60 }, as
     res.status(500).send({
       error: 'Conference deletion failed',
       code: 'CONFERENCE_DELETE_ERROR',
-      detail: message,
     });
   }
 });

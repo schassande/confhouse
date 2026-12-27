@@ -88,7 +88,6 @@ export const refreshVoxxrinOccupation = onRequest({ cors: true, timeoutSeconds: 
     res.status(500).send({
       error: 'Voxxrin occupation refresh failed',
       code: 'VOXXRIN_OCCUPATION_REFRESH_ERROR',
-      detail: message,
     });
   }
 });

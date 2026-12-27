@@ -126,7 +126,6 @@ export const generateVoxxrinEventDescriptor = onRequest({ cors: true, timeoutSec
     res.status(500).send({
       error: 'Voxxrin descriptor generation failed',
       code: 'VOXXRIN_DESCRIPTOR_GENERATION_ERROR',
-      detail: message,
     });
   }
 });
