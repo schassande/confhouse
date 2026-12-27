@@ -164,14 +164,38 @@ service cloud.firestore {
     }
 
 
+    function isSpeakerId(personId) {
+      return personId is string && personId.size() > 0 && isSamePerson(personId);
+    }
+
+    function isSessionSpeaker(data) {
+      return isSpeakerId(data.get('speaker1Id', ''))
+        || isSpeakerId(data.get('speaker2Id', ''))
+        || isSpeakerId(data.get('speaker3Id', ''));
+    }
+
+    function isSessionOrganizer(data) {
+      return data.get('conference', null) != null
+        && isConferenceOrganizer(data.conference.conferenceId);
+    }
+
+    // Draft session not attached to any conference.
+    function isDraftSession(data) {
+      return data.get('conference', null) == null;
+    }
+
     match /session/{document=**} {
-      allow create: if isVerifiedUser();
-      allow update, delete: if isConferenceOrganizer(resource.data.conference.conferenceId)
-      	|| (resource.data.conference == null && isVerifiedUser()
-           && (isSamePerson(resource.data.spearker1Id))
-      	       || isSamePerson(resource.data.spearker2Id)
-      	       || isSamePerson(resource.data.spearker3Id)
-              );
+      // Sessions attached to a conference are created by its organizers (or imported by Cloud Functions);
+      // a user can only create a draft where they are the first speaker.
+      allow create: if isSessionOrganizer(request.resource.data)
+        || (isDraftSession(request.resource.data) && isSpeakerId(request.resource.data.get('speaker1Id', '')));
+      // Organizers keep the session in their conference; speakers only edit drafts and cannot attach them.
+      allow update: if (isSessionOrganizer(resource.data)
+          && !isDraftSession(request.resource.data)
+          && request.resource.data.conference.conferenceId == resource.data.conference.conferenceId)
+        || (isDraftSession(resource.data) && isDraftSession(request.resource.data) && isSessionSpeaker(resource.data));
+      allow delete: if isSessionOrganizer(resource.data)
+        || (isDraftSession(resource.data) && isSessionSpeaker(resource.data));
       allow read;
     }
     match /session-allocation/{document=**} {
