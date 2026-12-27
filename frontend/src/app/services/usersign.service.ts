@@ -72,14 +72,19 @@ export class UserSignService {
   }
 
   /**
-   * Create person via Cloud Function with email uniqueness guarantee
-   * @param person 
-   * @returns Created person or undefined if email already exists
+   * Creates the person of the signed-up user via the `createPerson` Cloud Function (email uniqueness guarantee).
+   * The function binds the person to the caller token: id is the uid and the email must be the token email.
+   * @param person Person of the signed-up user.
+   * @param user Firebase user who just signed up, used to authenticate the call.
+   * @returns Created person, or the existing person when the email already exists.
    */
-  private async createPersonViaFunction(person: Person): Promise<Person | undefined> {
+  private async createPersonViaFunction(person: Person, user: User): Promise<Person | undefined> {
     try {
+      const idToken = await user.getIdToken();
       const response = await firstValueFrom(
-        this.http.post<{ person: Person }>(functionBaseUrl + 'createPerson', person)
+        this.http.post<{ person: Person }>(functionBaseUrl + 'createPerson', person, {
+          headers: { Authorization: `Bearer ${idToken}` },
+        })
       );
       return response.person;
     } catch (error: any) {
@@ -109,7 +114,7 @@ export class UserSignService {
     }
 
     // Create person via Cloud Function (guarantees email uniqueness)
-    let databasePerson: Person|undefined = await this.createPersonViaFunction(person);
+    let databasePerson: Person|undefined = await this.createPersonViaFunction(person, cred.user);
 
     // Ensure hasAccount is true
     if (databasePerson && !databasePerson.hasAccount) {
@@ -298,7 +303,7 @@ export class UserSignService {
         isPlatformAdmin: false
       };
     // Try to create via Cloud Function first
-    return await this.createPersonViaFunction(person);
+    return await this.createPersonViaFunction(person, user);
   }
 
   /**

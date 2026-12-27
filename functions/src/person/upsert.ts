@@ -7,10 +7,16 @@ import { computePersonSearchField } from './search';
  * Throws:
  * - `MISSING_EMAIL` when email is empty
  * - `EMAIL_EXISTS` when email already belongs to another person
+ * - `PERSON_EXISTS` when `options.createOnly` is set and the person document already exists
+ * @param db Firestore handle.
+ * @param personInput Person to persist; a missing id lets Firestore generate one.
+ * @param options `createOnly` refuses to overwrite an existing person document.
+ * @returns Persisted person.
  */
 export async function upsertPersonWithEmailIndex(
   db: admin.firestore.Firestore,
-  personInput: any
+  personInput: any,
+  options: { createOnly?: boolean } = {}
 ): Promise<any> {
   return await db.runTransaction(async (tx) => {
     const person = { ...(personInput ?? {}) };
@@ -23,6 +29,9 @@ export async function upsertPersonWithEmailIndex(
     const personsCol = db.collection(FIRESTORE_COLLECTIONS.PERSON);
     const personRef = person.id ? personsCol.doc(person.id) : personsCol.doc();
     const personSnap = await tx.get(personRef);
+    if (options.createOnly && personSnap.exists) {
+      throw new Error('PERSON_EXISTS');
+    }
     const currentStored = personSnap.exists ? personSnap.data() : null;
 
     const emailRef = db.collection(FIRESTORE_COLLECTIONS.PERSON_EMAILS).doc(emailKey);

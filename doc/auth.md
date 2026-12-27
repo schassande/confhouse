@@ -129,6 +129,14 @@ available only when a Firebase account was found for the person.
 - email uniqueness on the application side is enforced through the `createPerson` Cloud Function
 - if `createPerson` returns `409`, the existing profile is reloaded from Firestore
 
+`createPerson` contract:
+
+- requires a Firebase ID token (`Authorization: Bearer <idToken>`)
+- sign-up: the body email equals the token email (case-insensitive); the person id is the caller uid and `hasAccount` is `true`; the email may not be verified yet because the call happens right after account creation
+- organizer creation: any other email requires a verified organizer of the `conferenceId` sent in the body; the person gets a server-generated id, `hasAccount: false`, and a speaker block is attached to that conference only (`submittedConferenceIds: [conferenceId]`)
+- `id`, `hasAccount` and `isPlatformAdmin` are never read from the body (`isPlatformAdmin` is always `false`); unknown fields are dropped
+- an existing person document is never overwritten: `409` with code `PERSON_EXISTS`, or `EMAIL_EXISTS` when the email belongs to another person
+
 ## `person_emails` Collection
 
 The `person_emails` collection acts as a uniqueness index between an email address and an application `Person` account.

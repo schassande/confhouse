@@ -94,5 +94,5 @@ This project is licensed under the **LGPL**.
 - [Pages Documentation](doc/pages.md)
 - [Data Model](doc/datamodel.md)
 - [TODO List](doc/TODO.md)
-- [Test Guide](doc/TEST_GUIDE.md)
+- [Authentication](doc/auth.md)
 - [Voxxrin JSON Schema](doc/voxxrin.jsonschema)

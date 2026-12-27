@@ -328,7 +328,7 @@ export class ConferenceSpeakerEdit implements OnInit {
     try {
       const savedPerson = await firstValueFrom(
         this.createMode()
-          ? this.personService.createViaFunction(nextPerson)
+          ? this.personService.createViaFunction(nextPerson, this.conferenceId())
           : this.personService.save(nextPerson),
       );
 

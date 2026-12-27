@@ -323,7 +323,7 @@ export class ActivityParticipationComponent {
       search: '',
     };
 
-    this.personService.createViaFunction(personPayload).pipe(take(1)).subscribe({
+    this.personService.createViaFunction(personPayload, this.conferenceId()).pipe(take(1)).subscribe({
       next: async (created) => {
         this.targetPerson.set(created);
         this.creationDialogVisible.set(false);
