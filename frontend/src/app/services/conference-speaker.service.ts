@@ -9,7 +9,6 @@ import { BilletwebAttendee } from './billetweb-api.service';
 import { Session } from '@shared/model/session.model';
 import { ConferenceSpeaker, SubmitSource } from '@shared/model/speaker.model';
 import { functionBaseUrl } from './constantes';
-import { environment } from '../../environments/environment';
 import { FirestoreGenericService } from './firestore-generic.service';
 
 /** Result returned by one speaker ticket server action. */
@@ -223,7 +222,7 @@ export class ConferenceSpeakerService extends FirestoreGenericService<Conference
     const response = await firstValueFrom(
       this.http.post<{ report: PersonAccountReport }>(
         `${functionBaseUrl}managePersonAccount`,
-        { conferenceId, personId, action, apiKey: environment.firebase.apiKey },
+        { conferenceId, personId, action },
         { headers: { Authorization: `Bearer ${token}` } },
       ),
     );

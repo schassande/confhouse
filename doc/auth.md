@@ -115,14 +115,19 @@ including account existence, UID, authentication providers, email verification,
 and disabled status.
 
 Account administration is performed through the organizer-authorized
-`managePersonAccount` HTTP function. The function accepts `get`, `verifyEmail`,
-and `delete` actions and validates the conference organizer before accessing
-Firebase Auth. `verifyEmail` sets `emailVerified` directly. `delete` removes
+`managePersonAccount` HTTP function. The function accepts `get`,
+`resendVerification`, `verifyEmail`, and `delete` actions and validates the
+conference organizer before accessing Firebase Auth. The target person must be
+a speaker of that conference (a `conference-speaker` document links the person
+to the conference); `verifyEmail` and `delete` are refused with `403` when the
+target is a platform admin or an organizer of any conference (explicit email or
+domain), so an organizer cannot take over or remove privileged accounts. `verifyEmail` sets `emailVerified` directly. `delete` removes
 only the Firebase Auth user and sets `Person.hasAccount` to `false`; it does not
 delete the `Person` document.
 
 For password accounts, the page can resend the verification email through the
-organizer-authorized function, which uses the Firebase Identity Toolkit API,
+organizer-authorized function, which uses the Firebase Identity Toolkit API
+with the server-side `FIREBASE_WEB_API_KEY` setting (see `doc/dev.md`),
 and request a password-reset email through the Firebase client SDK. OAuth-only
 accounts do not expose password-specific actions. All account actions are
 available only when a Firebase account was found for the person.

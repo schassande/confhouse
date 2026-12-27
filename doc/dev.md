@@ -156,6 +156,12 @@ firebase use conference-manager-007
 firebase deploy --only functions
 ```
 
+Configure `FIREBASE_WEB_API_KEY` in the same dotenv file. It is the public Web API key of the Firebase project (the `apiKey` of the frontend Firebase config), used by `managePersonAccount` to resend a verification email through the Identity Toolkit API. It is not secret, but it is read server-side only: the function no longer accepts a key sent by the client. Without it, the `resendVerification` action fails with `500`.
+
+```bash
+printf 'ADMIN_BASE_URL=https://conf.snowcamp.io\nFIREBASE_WEB_API_KEY=<web-api-key>\n' > functions/.env.conference-manager-007
+```
+
 After setting or rotating the secrets, redeploy the Functions:
 
 ```sh
