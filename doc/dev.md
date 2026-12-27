@@ -225,7 +225,7 @@ The frontend can run fully locally against the Firestore and Auth emulators, wit
 
 Design decision: emulator mode is opt-in through an optional `useEmulators: true` field in the gitignored `environment.ts` (read by `frontend/src/app/firebase-emulators.ts`). When enabled, `app.config.ts` connects Firestore, Auth and Functions to the local emulators and `functionBaseUrl` targets the Functions emulator. Existing `environment.ts` files without the field keep targeting the real project. The demo project id `demo-confhouse` is used so the Firebase CLI needs no login and never reaches real services.
 
-Prerequisites: Firebase CLI (`npm i -g firebase-tools`) and Java 11+.
+Prerequisites: Java 25+ (required by `firebase-tools` 16) and the root dev dependencies (`npm install` at the repository root), which provide the Firebase CLI used by the root npm scripts.
 
 1. Set `frontend/src/environments/environment.ts` to:
    ```ts
@@ -257,6 +257,20 @@ Prerequisites: Firebase CLI (`npm i -g firebase-tools`) and Java 11+.
 4. Start the frontend with `npm start` in `frontend` and open http://localhost:4200.
 
 Emulator data is in memory and lost when the emulators stop; re-run the seed after each restart. Cloud Functions are not started by `npm run emulators`; features calling HTTP functions (for example account creation through `createPerson`) need `firebase emulators:start --project demo-confhouse` with a built `functions` folder.
+
+### Firestore security rules tests
+
+`firestore.rules` is covered by tests in `tests/firestore-rules/`, run against the Firestore emulator with `@firebase/rules-unit-testing` and the Node test runner.
+
+Design decision: the tests are plain ES modules at the repository root, next to `firestore.rules`, rather than in `functions/` or `frontend/`: the rules are a project-wide contract consumed by the frontend and bypassed by the functions (admin SDK). Each test seeds its own data with rules disabled; the emulator is cleared after each test.
+
+From the repository root (same prerequisites as the emulator preview):
+```sh
+npm install
+npm run test:rules
+```
+
+`test:rules` starts a Firestore emulator for the run only (`firebase emulators:exec`) and stops it afterwards.
 
 ## Deployment
 
