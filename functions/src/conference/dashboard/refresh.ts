@@ -59,7 +59,6 @@ export const refreshConferenceDashboard = onRequest({ cors: true, timeoutSeconds
     res.status(500).send({
       error: 'Dashboard refresh failed',
       code: 'CONFERENCE_DASHBOARD_REFRESH_ERROR',
-      detail: message,
     });
   }
 });

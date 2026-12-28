@@ -1,4 +1,5 @@
 .firebase
+node_modules
 functions/node_modules
 functions/dist
 functions/tmp
@@ -8,3 +9,6 @@ functions/.vscode
 
 firebase-debug.log
 *-debug.log
+
+# Local scratch scripts
+tmp-*

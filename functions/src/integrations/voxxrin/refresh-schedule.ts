@@ -97,7 +97,6 @@ export const refreshVoxxrinSchedule = onRequest({ cors: true, timeoutSeconds: 60
     res.status(500).send({
       error: 'Voxxrin schedule refresh failed',
       code: 'VOXXRIN_REFRESH_ERROR',
-      detail: message,
     });
   }
 });

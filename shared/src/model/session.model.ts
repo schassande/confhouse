@@ -92,6 +92,22 @@ export interface SessionFeedback {
 }
 
 /**
+ * Private Voxxrin feedback URL of a session, stored in `session-private-feedback/{sessionId}`.
+ * Kept out of the publicly readable `session` document: the URL grants talk editor rights on Voxxrin.
+ * Readable by the session speakers and the conference organizers, written by Cloud Functions only.
+ */
+export interface SessionPrivateFeedback {
+  /** Conference identifier of the session. */
+  conferenceId: string;
+  /** Session identifier, equal to the document id. */
+  sessionId: string;
+  /** Private feedback (talk editor) URL. */
+  privateUrl: string;
+  /** Last update timestamp (milliseconds since epoch, as string). */
+  lastUpdated: string;
+}
+
+/**
  * Detailed feedback entry for a session.
  */
 export interface FeedbackDetail {

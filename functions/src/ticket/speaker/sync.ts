@@ -69,8 +69,11 @@ export const synchronizeSpeakerTickets = onRequest(
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Speaker ticket synchronization failed';
       logger.error('SYNC_SPEAKER_TICKETS', { message });
-      const status = error instanceof HttpError ? error.status : 500;
-      res.status(status).send({ error: message });
+      if (error instanceof HttpError) {
+        res.status(error.status).send({ error: message });
+        return;
+      }
+      res.status(500).send({ error: 'Internal Server Error' });
     }
   },
 );
@@ -169,8 +172,11 @@ export const syncSpeakerTicket = onRequest(
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Speaker ticket synchronization failed';
       logger.error('SYNC_SPEAKER_TICKET', { message });
-      const status = error instanceof HttpError ? error.status : 500;
-      res.status(status).send({ error: message });
+      if (error instanceof HttpError) {
+        res.status(error.status).send({ error: message });
+        return;
+      }
+      res.status(500).send({ error: 'Internal Server Error' });
     }
   },
 );

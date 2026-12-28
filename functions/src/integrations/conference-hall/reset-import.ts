@@ -75,7 +75,6 @@ export const resetConferenceHallImport = onRequest({ cors: true, timeoutSeconds:
     res.status(500).send({
       error: 'Reset failed',
       code: 'RESET_ERROR',
-      detail: err?.message ?? 'unknown error',
     });
   }
 });

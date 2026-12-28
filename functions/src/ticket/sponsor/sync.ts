@@ -46,8 +46,8 @@ export async function synchronizeSponsorParticipantTickets(
   logger.info('synchronizeSponsorParticipantTickets before iteration', {
     expectedTicketNames,
     currentIds,
-    existingTickets,
-    validExistingTickets,
+    existingTicketIds: Array.from(existingTickets.keys()),
+    validExistingTicketIds: validExistingTickets.map((ticket) => ticket.id),
   });
 
 

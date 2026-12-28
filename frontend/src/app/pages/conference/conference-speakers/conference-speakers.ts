@@ -878,7 +878,7 @@ export class ConferenceSpeakers implements OnInit {
       try {
         savedPerson = await firstValueFrom(
           isCreateMode
-            ? this.personService.createViaFunction(nextPerson)
+            ? this.personService.createViaFunction(nextPerson, this.conferenceId())
             : this.personService.save(nextPerson),
         );
       } catch (error) {

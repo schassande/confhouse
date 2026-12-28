@@ -99,6 +99,13 @@ Current rules:
 - during `email/password` sign-up, the Firebase UID becomes the `Person` ID
 - on the first OAuth login, a `Person` is created from the Firebase `User`
 
+Client writes on `person` (see `firestore.rules`):
+
+- `id` and `isPlatformAdmin` can only be changed by a platform admin; a client cannot create a person flagged `isPlatformAdmin`
+- a platform admin can update any field of any person
+- the owner (token email equal to `Person.email`) can update the other fields of their profile
+- an organizer of a conference listed in `speaker.submittedConferenceIds` can edit the speaker profile, but not `email` nor `hasAccount` when the person owns an account (`hasAccount == true`), so an organizer cannot redirect an existing account
+
 ## Conference speaker account administration
 
 The `conference-speaker` edit page exposes Firebase account information in the
@@ -108,19 +115,32 @@ including account existence, UID, authentication providers, email verification,
 and disabled status.
 
 Account administration is performed through the organizer-authorized
-`managePersonAccount` HTTP function. The function accepts `get`, `verifyEmail`,
-and `delete` actions and validates the conference organizer before accessing
-Firebase Auth. `verifyEmail` sets `emailVerified` directly. `delete` removes
+`managePersonAccount` HTTP function. The function accepts `get`,
+`resendVerification`, `verifyEmail`, and `delete` actions and validates the
+conference organizer before accessing Firebase Auth. The target person must be
+a speaker of that conference (a `conference-speaker` document links the person
+to the conference); `verifyEmail` and `delete` are refused with `403` when the
+target is a platform admin or an organizer of any conference (explicit email or
+domain), so an organizer cannot take over or remove privileged accounts. `verifyEmail` sets `emailVerified` directly. `delete` removes
 only the Firebase Auth user and sets `Person.hasAccount` to `false`; it does not
 delete the `Person` document.
 
 For password accounts, the page can resend the verification email through the
-organizer-authorized function, which uses the Firebase Identity Toolkit API,
+organizer-authorized function, which uses the Firebase Identity Toolkit API
+with the server-side `FIREBASE_WEB_API_KEY` setting (see `doc/dev.md`),
 and request a password-reset email through the Firebase client SDK. OAuth-only
 accounts do not expose password-specific actions. All account actions are
 available only when a Firebase account was found for the person.
 - email uniqueness on the application side is enforced through the `createPerson` Cloud Function
 - if `createPerson` returns `409`, the existing profile is reloaded from Firestore
+
+`createPerson` contract:
+
+- requires a Firebase ID token (`Authorization: Bearer <idToken>`)
+- sign-up: the body email equals the token email (case-insensitive); the person id is the caller uid and `hasAccount` is `true`; the email may not be verified yet because the call happens right after account creation
+- organizer creation: any other email requires a verified organizer of the `conferenceId` sent in the body; the person gets a server-generated id, `hasAccount: false`, and a speaker block is attached to that conference only (`submittedConferenceIds: [conferenceId]`)
+- `id`, `hasAccount` and `isPlatformAdmin` are never read from the body (`isPlatformAdmin` is always `false`); unknown fields are dropped
+- an existing person document is never overwritten: `409` with code `PERSON_EXISTS`, or `EMAIL_EXISTS` when the email belongs to another person
 
 ## `person_emails` Collection
 
@@ -338,6 +358,16 @@ Consequence:
 
 - a signed-in but unverified user cannot perform these writes even if a Firebase session technically exists
 
+Sessions: a session attached to a conference (`conference.conferenceId`) can only be created, updated or deleted by an organizer of that conference, and an update must keep it in the same conference. A user can create a draft session (no `conference` block) only as its first speaker; the speakers of a draft (`speaker1Id`, `speaker2Id`, `speaker3Id`) can edit or delete it but cannot attach it to a conference. Status changes requested by speakers on conference sessions go through the `speakerSessionAction` Cloud Function.
+
+Organizer check: a verified user is an organizer of a conference when their token email is listed in `organizerEmails` (as stored, or lower-cased) or when the domain of their email equals `organizerEmailDomain` (case-insensitive plain comparison, optional leading `@`). The domain is never interpreted as a regular expression and sub-domains do not match, as in the functions backend (`isRequesterOrganizer`).
+
+Conference creation: when `platform-config/PlatformConfig.onlyPlatformAdminCanCreateConference` is `true`, only platform admins (`person/{uid}.isPlatformAdmin`) can create a conference, both through the `conference` create rule and through the `duplicateConference` Cloud Function, which otherwise only requires an organizer of the source conference.
+
+Conference scoping: on every collection scoped by a top-level `conferenceId` (`conferenceSecret`, `conference-hall-config`, `conference-speaker`, `session-allocation`, `activity`, `activityParticipation`, `voxxrin-config`, `billetweb-config`, `sponsor`), an update must keep the same `conferenceId`. Otherwise an organizer of one conference could move a document into another conference, for example a `billetweb-config` pointing to their own server, and receive the other conference secrets.
+
+Cloud Functions apply the same rule: `getRequesterEmailFromAuthorization` (`functions/src/conference/common.ts`), used by every authenticated HTTP function, rejects a token whose `email_verified` claim is not `true` with `403`. Without it, signing up with an unowned organizer email (listed in `organizerEmails` or matching `organizerEmailDomain`) would grant organizer endpoints immediately. The only exception is the sign-up branch of `createPerson`, called right after account creation, before verification.
+
 ## Expected Firebase Configuration
 
 For the flow to work correctly, Firebase must be configured with a custom email action page.
@@ -354,7 +384,7 @@ Example:
 
 ## Limitations and Points of Attention
 
-- reads on some Firestore collections remain broadly public by design in the current rules
+- reads on some Firestore collections remain broadly public by design in the current rules (`conference`, `session`, `sponsor`, `activity`, `session-allocation`, `slot-type`, `platform-config`); `person` is readable by signed-in users only, including unverified ones because the sign-up flow reloads an existing person by email right after account creation
 - verification email resend depends on a temporary `idToken` stored in session storage
 - if Firebase email template configuration is not aligned with `/verify-email`, the dedicated page will not be used
 - verification logic relies on `user.emailVerified` and `request.auth.token.email_verified`, in line with Firebase

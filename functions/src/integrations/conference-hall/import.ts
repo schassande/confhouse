@@ -113,7 +113,6 @@ export const importConferenceHall = onRequest({ cors: true, timeoutSeconds: 60 }
     res.status(500).send({
       error: 'Import failed',
       code: 'IMPORT_ERROR',
-      detail: err?.message ?? 'unknown error',
     });
   }
 });

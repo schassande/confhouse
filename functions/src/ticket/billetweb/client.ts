@@ -16,6 +16,7 @@ import type {
   TicketActionOperation,
 } from '../common/types';
 import { logger } from 'firebase-functions';
+import { redactUrlSecrets } from '../../common/log-redaction';
 
 const BILLETWEB_KEY_SECRET_NAME = 'BILLETWEB_KEY';
 
@@ -432,16 +433,16 @@ async function callBilletwebApi(
       body: body_encoded,
     });
   } catch (error: unknown) {
-    logger.debug('Billetweb api called with error', {url, method, body: body_encoded, error});
+    logger.debug('Billetweb api called with error', { url: redactUrlSecrets(url), method });
     const detail = error instanceof Error ? error.message : String(error);
     throw new HttpError(502, `Failed to call BilletWeb API: ${detail}`, 'BilletWeb API call failed', { detail });
   }
 
   const rawBody = await response.text();
-  logger.debug('Billetweb api called', {url, method, body: body_encoded, response: rawBody});
+  logger.debug('Billetweb api called', { url: redactUrlSecrets(url), method, status: response.status });
   const parsedBody = parseJsonOrText(rawBody);
   if (!response.ok) {
-    throw new HttpError(502, `BilletWeb API error (${response.status})`, 'BilletWeb API returned non-2xx', { status: response.status, body: parsedBody });
+    throw new HttpError(502, `BilletWeb API error (${response.status})`, 'BilletWeb API returned non-2xx', { status: response.status });
   }
   return parsedBody;
 }

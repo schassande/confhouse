@@ -6,10 +6,11 @@ import {
   HttpError,
   ensurePostMethod,
   parseConferenceId,
-  getRequesterEmailFromAuthorization,
+  getRequesterFromAuthorization,
   loadConference,
   ensureRequesterIsOrganizer,
 } from '../common';
+import { assertConferenceCreationAllowed } from '../creation-policy';
 
 const FIRESTORE_BATCH_SAFE_LIMIT = 450;
 const PLATFORM_CONFIG_DOC_ID = 'PlatformConfig';
@@ -233,7 +234,6 @@ export const duplicateConference = onRequest({ cors: true, timeoutSeconds: 120 }
     res.status(500).send({
       error: 'Conference duplication failed',
       code: 'CONFERENCE_DUPLICATE_ERROR',
-      detail: message,
     });
   }
 });
@@ -247,13 +247,22 @@ export const duplicateConference = onRequest({ cors: true, timeoutSeconds: 120 }
 async function authorizeRequest(req: any, db: admin.firestore.Firestore): Promise<AuthorizedContext> {
   ensurePostMethod(req.method, 'duplicateConference');
   const conferenceId = parseConferenceId(req.body, 'duplicateConference');
-  const requesterEmail = await getRequesterEmailFromAuthorization(
+  const requester = await getRequesterFromAuthorization(
     req.headers.authorization,
     conferenceId,
     'duplicateConference'
   );
+  const requesterEmail = requester.email;
   const { conferenceRef, conferenceData } = await loadConference(db, conferenceId, 'duplicateConference');
   ensureRequesterIsOrganizer(conferenceData, conferenceId, requesterEmail, 'duplicateConference');
+  const [platformConfigSnap, requesterPersonSnap] = await Promise.all([
+    db.collection(FIRESTORE_COLLECTIONS.PLATFORM_CONFIG).doc(PLATFORM_CONFIG_DOC_ID).get(),
+    db.collection(FIRESTORE_COLLECTIONS.PERSON).doc(requester.uid).get(),
+  ]);
+  assertConferenceCreationAllowed(
+    { onlyPlatformAdminCanCreateConference: platformConfigSnap.get('onlyPlatformAdminCanCreateConference') === true },
+    requesterPersonSnap.get('isPlatformAdmin') === true
+  );
   logger.info('duplicateConference requester authorized', {
     conferenceId,
     requesterEmail,

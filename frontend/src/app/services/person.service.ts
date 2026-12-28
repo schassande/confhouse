@@ -1,10 +1,11 @@
 import { Injectable } from '@angular/core';
 import { FirestoreGenericService } from './firestore-generic.service';
 import { Person } from '@shared/model/person.model';
-import { map, Observable, from, of, catchError, throwError } from 'rxjs';
+import { map, Observable, from, of, catchError, throwError, switchMap } from 'rxjs';
 import { getDocs, orderBy as fbOrderBy, startAfter as fbStartAfter, limit as fbLimit, query as fbQuery, startAt as fbStartAt, endAt as fbEndAt, where as fbWhere } from 'firebase/firestore';
 import { HttpClient } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { Auth } from '@angular/fire/auth';
 import { functionBaseUrl } from './constantes';
 
 /**
@@ -13,6 +14,7 @@ import { functionBaseUrl } from './constantes';
 @Injectable({ providedIn: 'root' })
 export class PersonService extends FirestoreGenericService<Person> {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(Auth);
 
   protected override getCollectionName(): string {
     return 'person';
@@ -40,11 +42,23 @@ export class PersonService extends FirestoreGenericService<Person> {
   }
 
   /**
-   * Create person via Cloud Function to maintain email uniqueness index.
-   * If email already exists, returns the existing person.
+   * Creates a person without account via the `createPerson` Cloud Function, which maintains the email uniqueness index.
+   * The caller must be an organizer of `conferenceId`. If the email already exists, returns the existing person.
+   * @param person Person to create; `id`, `hasAccount` and `isPlatformAdmin` are decided server-side.
+   * @param conferenceId Conference organized by the caller, in which the person is created.
+   * @returns Created or existing person.
    */
-  public createViaFunction(person: Person): Observable<Person> {
-    return this.http.post<{ person: Person }>(`${functionBaseUrl}createPerson`, person).pipe(
+  public createViaFunction(person: Person, conferenceId: string): Observable<Person> {
+    const user = this.auth.currentUser;
+    if (!user) {
+      return throwError(() => new Error('User not authenticated'));
+    }
+    return from(user.getIdToken()).pipe(
+      switchMap((idToken) => this.http.post<{ person: Person }>(
+        `${functionBaseUrl}createPerson`,
+        { ...person, conferenceId },
+        { headers: { Authorization: `Bearer ${idToken}` } }
+      )),
       map((response) => response.person),
       catchError((error: any) => {
         if (error?.status === 409) {

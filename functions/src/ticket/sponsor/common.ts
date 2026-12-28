@@ -57,7 +57,6 @@ export async function handleSponsorTicketAction(
     res.status(500).send({
       error: 'Sponsor ticket action failed',
       code: 'SPONSOR_TICKET_ACTION_ERROR',
-      detail: message,
     });
   }
 }

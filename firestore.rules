@@ -7,20 +7,28 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    // Organizer of a conference payload: explicit email in `organizerEmails`, or email domain equal to
+    // `organizerEmailDomain` (plain comparison, optional leading '@'), as in the functions backend.
+    function isOrganizerOfConferenceData(conference) {
+      let email = request.auth.token.email;
+      let domain = conference.get('organizerEmailDomain', '');
+      return isVerifiedUser()
+        && (
+          email in conference.get('organizerEmails', [])
+          || email.lower() in conference.get('organizerEmails', [])
+          || (
+            domain is string
+            && domain.size() > 0
+            && email.lower().split('@')[1] == domain.lower().replace('^@+', '')
+          )
+        );
+    }
+
     function isConferenceOrganizer(conferenceId) {
       let confPath = /databases/$(database)/documents/conference/$(conferenceId);
       return isVerifiedUser()
         && exists(confPath)
-        && (
-          request.auth.token.email in get(confPath).data.organizerEmails
-          || (
-            get(confPath).data.organizerEmailDomain is string
-            && get(confPath).data.organizerEmailDomain.size() > 0
-            && request.auth.token.email.matches(
-              '^[^@]+@' + get(confPath).data.organizerEmailDomain.lower() + '$'
-            )
-          )
-        );
+        && isOrganizerOfConferenceData(get(confPath).data);
     }
 
     function isSamePerson(personId) {
@@ -35,6 +43,13 @@ service cloud.firestore {
       return isVerifiedUser()
         && exists(personPath)
         && get(personPath).data.isPlatformAdmin == true;
+    }
+
+    // Organizer update of a conference-scoped document that keeps it in the same conference:
+    // moving a document would leak or inject data (secrets, configs, speakers) across conferences.
+    function isOrganizerKeepingConference() {
+      return isConferenceOrganizer(resource.data.conferenceId)
+        && request.resource.data.conferenceId == resource.data.conferenceId;
     }
 
     function onlyPlatformAdminCanCreateConferenceEnabled() {
@@ -68,13 +83,29 @@ service cloud.firestore {
         && isOrganizerOfAnySubmittedConferenceIds(resource.data.speaker.submittedConferenceIds);
     }
 
+    // Fields of a person that only a platform admin may change from a client.
+    function personChangesPrivilegedFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'isPlatformAdmin']);
+    }
+
+    // Identity fields of a person owning an account: changing them would redirect the account.
+    function personChangesAccountIdentity() {
+      return resource.data.get('hasAccount', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny(['email', 'hasAccount']);
+    }
+
     match /person/{document=**} {
-      allow read; 
+      // Signed-in users only (emails are personal data); unverified users included because the
+      // sign-up flow reloads the existing person by email right after account creation.
+      allow read: if request.auth != null;
       allow create: if isVerifiedUser()
-        && request.auth.token.email == request.resource.data.email;
-      allow update: if isVerifiedUser()
-        && (request.auth.token.email == resource.data.email
-          || canOrganizerEditPersonFromExistingSubmissions());
+        && request.auth.token.email == request.resource.data.email
+        && request.resource.data.get('isPlatformAdmin', false) == false;
+      allow update: if isPlatformAdmin()
+        || (isVerifiedUser()
+          && !personChangesPrivilegedFields()
+          && (request.auth.token.email == resource.data.email
+            || (canOrganizerEditPersonFromExistingSubmissions() && !personChangesAccountIdentity())));
       allow delete: if isVerifiedUser()
       	&& request.auth.token.email == resource.data.email;
     }
@@ -89,28 +120,8 @@ service cloud.firestore {
 
     match /conference/{document=**} {
       allow read;
-      allow update, delete: if isVerifiedUser()
-      	&& (
-          request.auth.token.email in resource.data.organizerEmails
-          || (
-            resource.data.organizerEmailDomain is string
-            && resource.data.organizerEmailDomain.size() > 0
-            && request.auth.token.email.matches(
-              '^[^@]+@' + resource.data.organizerEmailDomain.lower() + '$'
-            )
-          )
-        );
-      allow create:         if isVerifiedUser()
-      	&& (
-          request.auth.token.email in request.resource.data.organizerEmails
-          || (
-            request.resource.data.organizerEmailDomain is string
-            && request.resource.data.organizerEmailDomain.size() > 0
-            && request.auth.token.email.matches(
-              '^[^@]+@' + request.resource.data.organizerEmailDomain.lower() + '$'
-            )
-          )
-        )
+      allow update, delete: if isOrganizerOfConferenceData(resource.data);
+      allow create: if isOrganizerOfConferenceData(request.resource.data)
         && (!onlyPlatformAdminCanCreateConferenceEnabled() || isPlatformAdmin());
     }
     match /platform-config/{documentId} {
@@ -119,16 +130,19 @@ service cloud.firestore {
     }
     match /conferenceSecret/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /conference-hall-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /conference-speaker/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
       allow read: if isConferenceOrganizer(resource.data.conferenceId) || isSamePerson(resource.data.personId);
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
     }
     match /conference-dashboard/{dashboardId} {
       allow read: if isConferenceOrganizer(resource.data.conferenceId);
@@ -140,44 +154,116 @@ service cloud.firestore {
     }
 
 
+    function isSpeakerId(personId) {
+      return personId is string && personId.size() > 0 && isSamePerson(personId);
+    }
+
+    function isSessionSpeaker(data) {
+      return isSpeakerId(data.get('speaker1Id', ''))
+        || isSpeakerId(data.get('speaker2Id', ''))
+        || isSpeakerId(data.get('speaker3Id', ''));
+    }
+
+    function isSessionOrganizer(data) {
+      return data.get('conference', null) != null
+        && isConferenceOrganizer(data.conference.conferenceId);
+    }
+
+    // Draft session not attached to any conference.
+    function isDraftSession(data) {
+      return data.get('conference', null) == null;
+    }
+
     match /session/{document=**} {
-      allow create: if isVerifiedUser();
-      allow update, delete: if isConferenceOrganizer(resource.data.conference.conferenceId)
-      	|| (resource.data.conference == null && isVerifiedUser()
-           && (isSamePerson(resource.data.spearker1Id))
-      	       || isSamePerson(resource.data.spearker2Id)
-      	       || isSamePerson(resource.data.spearker3Id)
-              );
+      // Sessions attached to a conference are created by its organizers (or imported by Cloud Functions);
+      // a user can only create a draft where they are the first speaker.
+      allow create: if isSessionOrganizer(request.resource.data)
+        || (isDraftSession(request.resource.data) && isSpeakerId(request.resource.data.get('speaker1Id', '')));
+      // Organizers keep the session in their conference; speakers only edit drafts and cannot attach them.
+      allow update: if (isSessionOrganizer(resource.data)
+          && !isDraftSession(request.resource.data)
+          && request.resource.data.conference.conferenceId == resource.data.conference.conferenceId)
+        || (isDraftSession(resource.data) && isDraftSession(request.resource.data) && isSessionSpeaker(resource.data));
+      allow delete: if isSessionOrganizer(resource.data)
+        || (isDraftSession(resource.data) && isSessionSpeaker(resource.data));
       allow read;
+    }
+    // Private Voxxrin feedback URLs grant talk editor rights: readable by the session speakers and
+    // the conference organizers only, written by Cloud Functions only.
+    match /session-private-feedback/{sessionId} {
+      allow read: if isConferenceOrganizer(resource.data.conferenceId)
+        || isSessionSpeaker(get(/databases/$(database)/documents/session/$(sessionId)).data);
+      allow write: if false;
     }
     match /session-allocation/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
       allow read: if true;
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
     }
 
     match /activity/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
+      allow delete: if isConferenceOrganizer(resource.data.conferenceId);
       allow read;
+    }
+
+    // A sponsor candidate created by its own admin starts without any organizer-managed state.
+    function isValidSponsorSelfApplication() {
+      let data = request.resource.data;
+      return isVerifiedUser()
+        && data.adminEmails is list
+        && request.auth.token.email in data.adminEmails
+        && data.status == 'CANDIDATE'
+        && data.paymentStatus == 'PENDING'
+        && data.get('participantTicketIds', []).size() == 0
+        && data.get('boothName', '') == ''
+        && !data.keys().hasAny(['acceptedNumber', 'businessEvents', 'documents', 'logistics', 'ticketOpenedEmailSentAt', 'ticketReminderEmailSentAt']);
+    }
+
+    // The field is unchanged, or added with its default value when it was missing.
+    function sponsorFieldUnchangedOrDefaulted(changed, field, defaultValue) {
+      return !changed.hasAny([field])
+        || (!resource.data.keys().hasAny([field]) && request.resource.data[field] == defaultValue);
+    }
+
+    // The field is unchanged, or set when it was missing.
+    function sponsorFieldUnchangedOrInitialized(changed, field) {
+      return !changed.hasAny([field]) || !resource.data.keys().hasAny([field]);
+    }
+
+    // Self-service update by a sponsor admin listed in the stored sponsor: status, payment, booth, tickets,
+    // documents and events stay under organizer (or Cloud Functions) control.
+    function isValidSponsorSelfServiceUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let selfServiceStatuses = ['POTENTIAL', 'CANDIDATE'];
+      return isVerifiedUser()
+        && resource.data.adminEmails is list
+        && request.auth.token.email in resource.data.adminEmails
+        && request.resource.data.adminEmails is list
+        && changed.hasOnly([
+          'name', 'description', 'sponsorTypeId', 'communicationLanguage', 'purchaseOrder', 'address', 'logo',
+          'website', 'boothWishes', 'boothWishesDate', 'adminEmails', 'lastUpdated', 'status', 'statusDate',
+          'registrationDate', 'paymentStatusDate', 'allTicketsCreated', 'participantTicketIds', 'boothName'
+        ])
+        && (!changed.hasAny(['sponsorTypeId']) || resource.data.status in selfServiceStatuses)
+        && (!changed.hasAny(['status'])
+          || (resource.data.status in selfServiceStatuses && request.resource.data.status == 'CANDIDATE'))
+        && (changed.hasAny(['status']) || sponsorFieldUnchangedOrInitialized(changed, 'statusDate'))
+        && sponsorFieldUnchangedOrInitialized(changed, 'registrationDate')
+        && sponsorFieldUnchangedOrInitialized(changed, 'paymentStatusDate')
+        && sponsorFieldUnchangedOrInitialized(changed, 'allTicketsCreated')
+        && sponsorFieldUnchangedOrDefaulted(changed, 'participantTicketIds', [])
+        && sponsorFieldUnchangedOrDefaulted(changed, 'boothName', '');
     }
 
     match /sponsor/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
-        || (
-          isVerifiedUser()
-          && request.resource.data.adminEmails is list
-          && request.auth.token.email in request.resource.data.adminEmails
-          && request.resource.data.status == 'CANDIDATE'
-          && request.resource.data.paymentStatus == 'PENDING'
-        );
-      allow update: if isConferenceOrganizer(resource.data.conferenceId)
-        || (
-          isVerifiedUser()
-          && request.resource.data.adminEmails is list
-          && request.auth.token.email in request.resource.data.adminEmails
-          && request.resource.data.conferenceId == resource.data.conferenceId
-        );
+        || isValidSponsorSelfApplication();
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          && request.resource.data.conferenceId == resource.data.conferenceId)
+        || isValidSponsorSelfServiceUpdate();
       allow delete: if isConferenceOrganizer(resource.data.conferenceId);
       allow read;
     }
@@ -185,14 +271,20 @@ service cloud.firestore {
     match /activity-participation/{document=**} {
 		  allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
         || isSamePerson(request.resource.data.personId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId)
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId)
         || isSamePerson(resource.data.personId);
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          || isSamePerson(resource.data.personId))
+        && request.resource.data.conferenceId == resource.data.conferenceId;
     }
     match /activityParticipation/{document=**} {
 		  allow create: if isConferenceOrganizer(request.resource.data.conferenceId)
         || isSamePerson(request.resource.data.personId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId)
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId)
         || isSamePerson(resource.data.personId);
+      allow update: if (isConferenceOrganizer(resource.data.conferenceId)
+          || isSamePerson(resource.data.personId))
+        && request.resource.data.conferenceId == resource.data.conferenceId;
     }
     match /slot-type/{document=**} {
       allow read;
@@ -200,11 +292,13 @@ service cloud.firestore {
     }
     match /voxxrin-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /billetweb-config/{document=**} {
       allow create: if isConferenceOrganizer(request.resource.data.conferenceId);
-      allow read, update, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow read, delete: if isConferenceOrganizer(resource.data.conferenceId);
+      allow update: if isOrganizerKeepingConference();
     }
     match /participantBilletWebTicket/{document=**} {
       allow read: if isConferenceOrganizer(resource.data.conferenceId)

@@ -113,8 +113,11 @@ export async function executeSpeakerTicketAction(
     const message =
       error instanceof Error ? error.message : "Speaker ticket action failed";
     logger.error(operation, { message });
-    const status = error instanceof HttpError ? error.status : 500;
-    res.status(status).send({ error: message });
+    if (error instanceof HttpError) {
+      res.status(error.status).send({ error: message });
+      return;
+    }
+    res.status(500).send({ error: "Speaker ticket action failed" });
   }
 }
 
